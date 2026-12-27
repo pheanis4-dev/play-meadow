@@ -1,10 +1,11 @@
 // Headless checks of the driving and the race rules:  node racer/tools/test.mjs
-import {buildTrack} from '../js/track.js';import {Race,autopilot} from '../js/race.js';import {Car} from '../js/car.js';
-const T=buildTrack(),dt=1/120;let bad=0;const ok=(c,m)=>{console.log(c?'ok  ':'FAIL',m);if(!c)bad++};
-const kmax=Math.max(...T.k.map(Math.abs));console.log('lap',T.L.toFixed(0),'m, tightest radius',(1/kmax).toFixed(0),'m, climb',(Math.max(...T.y)-Math.min(...T.y)).toFixed(1),'m');
+import {buildTrack,COURSES} from '../js/track.js';import {Race,autopilot} from '../js/race.js';import {Car} from '../js/car.js';
+// one course per run, so they can be tested side by side:  node test.mjs pine
+const T=buildTrack(COURSES.find(c=>c.id===(process.argv[2]||'meadow'))),dt=1/120;let bad=0;const ok=(c,m)=>{console.log(c?'ok  ':'FAIL',m);if(!c)bad++};
+const kmax=Math.max(...T.k.map(Math.abs));console.log(T.course.name,'lap',T.L.toFixed(0),'m, tightest radius',(1/kmax).toFixed(0),'m, climb',(Math.max(...T.y)-Math.min(...T.y)).toFixed(1),'m');
 let gap=1e9;for(let i=0;i<T.N;i+=3)for(let j=i+90;j<T.N-90+i&&j<T.N;j+=3)gap=Math.min(gap,Math.hypot(T.x[i]-T.x[j],T.z[i]-T.z[j]));ok(gap>62,'road never comes near itself: '+gap.toFixed(0)+' m');
 {const c=new Car(T);c.reset(0,0);let t=0,t100=0,v=0;while(t<30){const a=autopilot(T,c,3);c.step(dt,{steer:a.steer,gas:1,brake:0});t+=dt;if(!t100&&c.vx>27.8)t100=t;if(c.loc.s>420)break}ok(t100>2.4&&t100<4.5,'0-100 km/h '+t100.toFixed(2)+' s; '+(c.vx*3.6|0)+' km/h after 420 m');
- let d=0;while(c.vx>27.8&&d<500){c.step(dt,{steer:0,gas:0,brake:1});d+=c.vx*dt}let d2=0;while(c.vx>.5&&d2<500){c.step(dt,{steer:0,gas:0,brake:1});d2+=c.vx*dt}ok(d2>22&&d2<42,'100-0 braking '+d2.toFixed(1)+' m')}
+ c.reset(60,0);c.vx=30;c.gear=3;let d=0;while(c.vx>27.8&&d<500){c.step(dt,{steer:0,gas:0,brake:1});d+=c.vx*dt}let d2=0;while(c.vx>.5&&d2<500){c.step(dt,{steer:0,gas:0,brake:1});d2+=c.vx*dt}ok(d2>22&&d2<42,'100-0 braking '+d2.toFixed(1)+' m')}
 const drive={ // pretend players
  perfect:(r)=>autopilot(T,r.me,.95),
  gasOnly:()=>({steer:0,gas:1,brake:0}),

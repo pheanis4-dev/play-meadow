@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Sunrise GT</title>
-<meta name="claude:search" content="Sunrise GT, a realistic 3D sports car racing game for a phone held sideways, in the style of a track-day simulator. The player holds a gas pedal under the right thumb and a brake under the left, steers by tilting or sliding, and races five rivals or the clock on a misty hillside circuit at sunrise. Chase, bonnet and cockpit cameras.">
+<meta name="claude:search" content="Sunrise GT, a realistic 3D sports car racing game for a phone held sideways, in the style of a track-day simulator. The player holds a gas pedal under the right thumb and a brake under the left, steers by tilting or sliding, and races five rivals or the clock on four courses: a misty meadow at sunrise, a mountain pass, a desert canyon and a city at night. Chase, bonnet and cockpit cameras.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sunrise GT"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#1b1f22">
@@ -23,6 +23,7 @@
  <section id="menu" hidden>
   <div class="left"><h1>Sunrise GT</h1><p id="rec"></p>
    <button class="go" id="bRace">Race</button><button class="alt" id="bTrial">Time trial</button><button class="txt" id="bSet">Settings</button></div>
+  <div class="courses" id="courses" role="group" aria-label="Course"></div>
   <div class="bot"><div class="grp"><h2 id="pname">Paint</h2><div class="paints" id="paints"></div></div>
    <div class="grp"><h2 id="lname">Level</h2><div class="seg" id="levels"></div></div></div>
  </section>
@@ -41,7 +42,7 @@
   <div class="opt"><span>Laps</span><div class="seg" id="oLaps"></div></div>
   <div class="opt"><span>Speed in</span><div class="seg" id="oUnit"></div></div>
   <div class="opt"><span>Sound</span><div class="seg" id="oSound"></div></div>
-  <button class="go" id="bDone">Done</button><p class="cred">Car model: “Car Concept” by Eric Chadwick, © Darmstadt Graphics Group GmbH, CC BY 4.0, modified. Sky: Poly Haven. Trees: EZ-Tree.</p></div></section>
+  <button class="go" id="bDone">Done</button><p class="cred">Car model: “Car Concept” by Eric Chadwick, © Darmstadt Graphics Group GmbH, CC BY 4.0, modified. Skies: Poly Haven. Trees: EZ-Tree.</p></div></section>
 
  <section id="pause" class="sheet" hidden><div class="card small"><h2>Paused</h2><button class="go" id="bResume">Resume</button><button class="alt" id="bRestart">Restart</button><button class="alt" id="bQuit">Quit to menu</button></div></section>
 

@@ -1,15 +1,21 @@
 // The circuit as plain numbers (no graphics). Everything is sampled every couple of metres round the lap.
 // lat = metres to the RIGHT of the centre line. Curvature k is positive in right-hand corners.
-const PTS=[[0,0],[0,170],[0,340],[0,500],[-28,592],[-100,632],[-172,590],[-196,490],[-232,400],[-318,352],[-410,392],[-478,474],[-572,520],[-676,488],[-728,392],[-704,284],[-640,196],[-628,96],[-676,4],[-672,-96],[-590,-150],[-490,-128],[-380,-76],[-280,-92],[-208,-176],[-122,-232],[-36,-196],[0,-104]];
+// Each course: pts = the shape in metres (always starts up a straight), hills = [size, waves per lap, offset],
+// run = grass between road and barrier, look = scenery style used by world.js.
+export const COURSES=[
+ {id:'meadow',name:'Meadow Ring',note:'Smooth and flowing',look:'meadow',hills:[[9,2,-1.1],[5.5,3,.6],[3,5,0]],run:17,pts:[[0,0],[0,170],[0,340],[0,500],[-28,592],[-100,632],[-172,590],[-196,490],[-232,400],[-318,352],[-410,392],[-478,474],[-572,520],[-676,488],[-728,392],[-704,284],[-640,196],[-628,96],[-676,4],[-672,-96],[-590,-150],[-490,-128],[-380,-76],[-280,-92],[-208,-176],[-122,-232],[-36,-196],[0,-104]]},
+ {id:'pine',name:'Pine Pass',note:'Twisty mountain road',look:'pine',hills:[[19,1,-1.6],[8,3,.4],[3.5,6,1]],run:7,pts:[[0,0],[0,170],[0,340],[0,490],[-45,580],[-130,590],[-185,520],[-190,420],[-240,340],[-330,330],[-400,400],[-420,500],[-490,580],[-590,580],[-650,500],[-640,400],[-570,320],[-540,230],[-590,140],[-680,90],[-710,-10],[-650,-100],[-550,-110],[-470,-40],[-380,0],[-290,-40],[-250,-130],[-170,-200],[-60,-190],[0,-104]]},
+ {id:'canyon',name:'Canyon Speedway',note:'Long, wide and very fast',look:'canyon',hills:[[8,2,.8],[5,3,2]],run:20,pts:[[0,0],[0,170],[0,340],[0,520],[0,690],[-60,820],[-200,870],[-340,810],[-420,680],[-540,600],[-690,560],[-780,440],[-770,280],[-700,120],[-690,-60],[-640,-210],[-500,-280],[-340,-260],[-180,-290],[-50,-250],[0,-120]]},
+ {id:'harbour',name:'Harbour Night',note:'City streets, close walls',look:'night',hills:[[2.2,2,.5]],run:4.2,paved:true,pts:[[0,0],[0,170],[0,340],[0,470],[-30,550],[-110,570],[-210,565],[-270,510],[-275,420],[-280,330],[-340,280],[-440,280],[-500,330],[-510,430],[-560,490],[-650,480],[-690,410],[-690,300],[-690,180],[-650,100],[-560,80],[-460,75],[-410,20],[-405,-70],[-350,-140],[-250,-155],[-130,-190],[-40,-170],[0,-96]]}];
 export const HALF=6.5, CURB=1.1;
 export const wrap=(i,n)=>((i%n)+n)%n, clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
 export const smooth=(a,b,v)=>{v=clamp((v-a)/(b-a),0,1);return v*v*(3-2*v)};
 
 function blur(a,r,times=1){const n=a.length;for(;times--;){const o=a.slice();let s=0;for(let i=-r;i<=r;i++)s+=o[wrap(i,n)];for(let i=0;i<n;i++){a[i]=s/(2*r+1);s+=o[wrap(i+r+1,n)]-o[wrap(i-r,n)]}}return a}
 
-export function buildTrack(){
+export function buildTrack(course=COURSES[0]){
  // spline -> dense points -> even spacing
- const P=PTS,m=P.length,D=[];
+ const P=course.pts,m=P.length,D=[];
  for(let i=0;i<m;i++){const[a,b,c,d]=[-1,0,1,2].map(k=>P[wrap(i+k,m)]);
   for(let j=0;j<80;j++){const t=j/80,f=k=>.5*(2*b[k]+(c[k]-a[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(3*b[k]-a[k]-3*c[k]+d[k])*t*t*t);D.push([f(0),f(1)])}}
  const resample=(D,n)=>{const c=[0];for(let i=1;i<=D.length;i++){const a=D[i-1],b=D[i%D.length];c.push(c[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}
@@ -17,19 +23,19 @@ export function buildTrack(){
  let[Q,L]=resample(D,1500);
  const X=blur(Q.map(p=>p[0]),6,3),Z=blur(Q.map(p=>p[1]),6,3);
  const N=Math.round(L/2);[Q,L]=resample(X.map((x,i)=>[x,Z[i]]),N);
- const ds=L/N,F=()=>new Float32Array(N),T={N,L,ds,x:F(),y:F(),z:F(),tx:F(),tz:F(),k:F(),bank:F(),wallL:F(),wallR:F(),line:F(),v:F(),gravel:F(),curbL:F(),curbR:F()};
+ const ds=L/N,F=()=>new Float32Array(N),T={N,L,ds,course,paved:!!course.paved,x:F(),y:F(),z:F(),tx:F(),tz:F(),k:F(),bank:F(),wallL:F(),wallR:F(),line:F(),v:F(),gravel:F(),curbL:F(),curbR:F()};
  for(let i=0;i<N;i++){T.x[i]=Q[i][0];T.z[i]=Q[i][1];const a=Q[wrap(i-1,N)],b=Q[(i+1)%N],l=Math.hypot(b[0]-a[0],b[1]-a[1]);T.tx[i]=(b[0]-a[0])/l;T.tz[i]=(b[1]-a[1])/l}
  for(let i=0;i<N;i++){const a=wrap(i-2,N),b=(i+2)%N;T.k[i]=(T.tz[a]*T.tx[b]-T.tx[a]*T.tz[b])*-1/(4*ds)}
  blur(T.k,3,2);
  // hills: level along the start straight, rolling elsewhere
- for(let i=0;i<N;i++){const u=i/N*Math.PI*2;T.y[i]=(9*Math.sin(u*2-1.1)+5.5*Math.sin(u*3+.6)+3*Math.sin(u*5))*smooth(520,900,Math.min(i*ds,L-i*ds+380))}
+ for(let i=0;i<N;i++){const u=i/N*Math.PI*2;T.y[i]=course.hills.reduce((a,[h,w,o])=>a+h*Math.sin(u*w+o),0)*smooth(520,900,Math.min(i*ds,L-i*ds+380))}
  blur(T.y,25,3);
  for(let i=0;i<N;i++)T.bank[i]=clamp(T.k[i]*7,-.085,.085);blur(T.bank,10,2);
  // grass and gravel run-off, then the barrier
  for(let i=0;i<N;i++){let kp=0,kn=0;for(let j=-14;j<=30;j++){const k=T.k[wrap(i-j,N)];kp=Math.max(kp,k);kn=Math.max(kn,-k)}
-  const s=i*ds,near=s<430||s>L-110;const inn=k=>k>.004?Math.min(17,.62/k):17;
-  T.wallL[i]=near?12.5:Math.min(17+(kp>.009?11:0),inn(kn));T.wallR[i]=near?12.5:Math.min(17+(kn>.009?11:0),inn(kp));
-  T.gravel[i]=kp>.009?-1:kn>.009?1:0}
+  const s=i*ds,near=s<430||s>L-110;const R0=course.run===17?17:HALF+course.run,ext=course.paved?0:course.id==='pine'?8:11;const inn=k=>k>.004?Math.min(R0,.62/k):R0;
+  T.wallL[i]=near?12.5:Math.min(R0+(kp>.009?ext:0),inn(kn));T.wallR[i]=near?12.5:Math.min(R0+(kn>.009?ext:0),inn(kp));
+  T.gravel[i]=course.paved?0:kp>.009?-1:kn>.009?1:0}
  blur(T.wallL,9,3);blur(T.wallR,9,3);blur(T.gravel,5,2);
  for(let i=0;i<N;i++){let ap=0,out=0;for(let j=-9;j<=9;j++){const k=T.k[wrap(i+j,N)];if(Math.abs(k)>Math.abs(ap))ap=k}
   for(let j=8;j<=34;j++){const k=T.k[wrap(i-j,N)];if(Math.abs(k)>Math.abs(out))out=k}

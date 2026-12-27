@@ -19,7 +19,7 @@ export class Car{
   // surface under the car
   const off=Math.abs(L.lat)-HALF,i=L.i;const curb=(L.lat>0?T.curbR:T.curbL)[i]>.5;let mu=MU,roll=.012;this.surf='road';
   if(off>-.6&&curb&&off<CURB+.3){this.surf='curb';mu*=.96}
-  else if(off>.3){const g=T.gravel[i]*Math.sign(L.lat)>.5&&off>3;this.surf=g?'gravel':'grass';mu*=g?.6:.62;roll=(g?.13:.05)*smooth(0,1.5,off)}
+  else if(off>.3&&!T.paved){const g=T.gravel[i]*Math.sign(L.lat)>.5&&off>3;this.surf=g?'gravel':'grass';mu*=g?.6:.62;roll=(g?.13:.05)*smooth(0,1.5,off)}
   this.mu=mu;
   // gearbox
   if(this.shift>0)this.shift-=dt;

@@ -75,3 +75,8 @@ h1{font-weight:700;font-size:clamp(44px,15vmin,76px);line-height:.92;letter-spac
 @media(max-width:700px) and (orientation:landscape){.card.wide{grid-template-columns:1fr}}
 .cred{grid-column:1/-1;font-size:14px;opacity:.7}
 .card.mid{width:min(460px,100%);display:grid;gap:10px}
+
+.courses{position:absolute;right:calc(26px + var(--r));top:calc(14px + var(--t));display:flex;gap:8px}
+.courses button{width:clamp(84px,13.4vw,112px);padding:5px 4px 6px;border-radius:12px;border:3px solid #fff0;font-weight:700;font-size:15px;line-height:1.05;display:grid;justify-items:center;align-content:start;gap:3px;text-shadow:0 1px 2px #0009}
+.courses canvas{width:62px;height:62px}.courses button[aria-pressed=true]{border-color:#fff}
+.c-meadow{background:#44682f}.c-pine{background:#6b5378}.c-canyon{background:#a4532a}.c-night{background:#1c2140}
