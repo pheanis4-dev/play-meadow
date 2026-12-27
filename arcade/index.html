@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Snackade</title>
-<meta name="claude:search" content="A game portal for a phone, drawn as a yellow vending machine. Each snack packet is a short touch game: a plane takeoff and landing trainer, a snow plow, a farm, orbiting, sorting, stacking, mini golf, rhythm, memory, puzzles and a two-player crab fight. Tap a packet and it drops into the tray and opens. Has search, categories, saved games and best scores. Also called an arcade or mini games collection.">
+<meta name="claude:search" content="A game portal for a phone, drawn as a dark red vending machine with lit shelves. Each snack packet shows a picture of the game inside. Five games are in 3D: a plane takeoff and landing trainer, a snow plow, a farm, mini golf and a tower crane. Fifteen more are quick touch games: sorting, rhythm, memory, puzzles and a two-player crab fight. Has search, categories, saved games and best scores. Also called an arcade or mini games collection.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Snackade"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#ffc21a">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Snackade"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#5a0f12">
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="home">
   <header>
     <h1>Snackade</h1>
-    <p id="ticker" role="status">Pick a snack. Play in seconds.</p>
+    <p id="ticker" role="status">Pick a snack</p>
   </header>
   <main>
     <div class="tools">
@@ -18,9 +18,10 @@
       <div id="kinds" role="group" aria-label="Categories"></div>
     </div>
     <div id="shelves"></div>
+    <p id="kids" hidden>For little brothers and sisters: <a href="../">Play meadow</a></p>
     <p id="none" hidden>Nothing on this shelf. <button id="clear">Show every snack</button></p>
   </main>
-  <footer><div class="tray" aria-hidden="true"></div><button id="lucky">Surprise me</button></footer>
+  <footer><div class="tray" aria-hidden="true"><i></i></div><button id="lucky">Surprise me</button></footer>
 </div>
 <div id="play" hidden>
   <div class="bar">
@@ -30,11 +31,13 @@
     <button id="save" aria-label="Save this game" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20Z"/></svg></button>
     <button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9Z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="m17 9.5 5 5m0-5-5 5"/></svg></button>
   </div>
-  <div id="stage"><canvas id="c"></canvas>
+  <div id="stage"><canvas id="gl" hidden></canvas><canvas id="c"></canvas>
+    <p id="load" hidden>Loading…</p>
     <p id="how"></p>
     <div id="card" hidden role="dialog" aria-labelledby="ct"><div><h2 id="ct"></h2><p id="cs"></p><p id="cb"></p><button id="again"></button><button id="next"></button></div></div>
   </div>
 </div>
+<script src="js/stage3d.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/games/sky-school.js"></script>
 <script src="js/games/snow-shift.js"></script>
@@ -49,12 +52,17 @@
 <script src="js/games/echo-frogs.js"></script>
 <script src="js/games/soup-rain.js"></script>
 <script src="js/games/penguin-post.js"></script>
-<script src="js/games/pudding-pile.js"></script>
+<script src="js/games/skyline-stack.js"></script>
 <script src="js/games/post-haste.js"></script>
 <script src="js/games/wobble-goat.js"></script>
 <script src="js/games/odd-sock.js"></script>
 <script src="js/games/comet-keeper.js"></script>
 <script src="js/games/paint-creep.js"></script>
 <script src="js/games/bun-bounce.js"></script>
+<script src="js/3d/sky-school.js"></script>
+<script src="js/3d/snow-shift.js"></script>
+<script src="js/3d/clover-acre.js"></script>
+<script src="js/3d/pocket-putt.js"></script>
+<script src="js/3d/skyline-stack.js"></script>
 <script src="js/app.js"></script>
 </body></html>

@@ -1,48 +1,59 @@
-@font-face{font-family:"Titan One";src:url(fonts/titan-one-latin-400-normal.woff2)}
+@font-face{font-family:"Russo One";src:url(fonts/russo-one-latin-400-normal.woff2)}
 @font-face{font-family:Rubik;font-weight:300 900;src:url(fonts/rubik-latin-wght-normal.woff2)}
-:root{color-scheme:light;--body:#ffc21a;--edge:#e29a00;--ink:#2b1608;--glass:#3a1626;--shelf:#7a3550;--red:#e8352e;
+:root{color-scheme:dark;--ink:#f2ece6;--red:#c4231f;
  --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
-body{background:var(--body);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overscroll-behavior:none;overflow:hidden}
+body{background:linear-gradient(90deg,#0006,#fff1 5%,#0000 14% 86%,#fff1 95%,#0006),linear-gradient(#8f1a1c,#5a0f12 40%,#3a090c);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overscroll-behavior:none;overflow:hidden}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid #0b6bff;outline-offset:2px}
-h1,h2{font:400 40px/1.05 "Titan One",Rubik,sans-serif;margin:0}
+:focus-visible{outline:3px solid #ffb35c;outline-offset:2px}
+h1,h2{font:400 40px/1.05 "Russo One",Rubik,sans-serif;margin:0}
 
-/* the machine */
-#home{height:100%;max-width:980px;margin:auto;display:flex;flex-direction:column;padding:calc(10px + var(--t)) calc(12px + var(--r)) 0 calc(12px + var(--l))}
-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;padding:0 6px 10px}
-h1{color:var(--red);text-shadow:0 2px 0 #fff}
-#ticker{margin:0;font-weight:600;font-size:15px}
-main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--glass);border-radius:20px;box-shadow:0 0 0 5px var(--edge),inset 0 8px 0 #0004;scrollbar-width:none}
+/* the machine: painted steel outside, a lit cabinet inside */
+#home{height:100%;max-width:980px;margin:auto;display:flex;flex-direction:column;padding:calc(12px + var(--t)) calc(12px + var(--r)) 0 calc(12px + var(--l))}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 4px 12px}
+h1{flex:none;padding-right:3px;font-size:33px;background:linear-gradient(#fff 20%,#b9c0c6 48%,#6f777e 52%,#e9edf0 78%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 1px #0009)}
+#ticker{margin:0;padding:8px 12px;border-radius:6px;font-weight:500;font-size:14px;line-height:1.2;color:#ffcf8a;background:#160a08;box-shadow:inset 0 2px 5px #000,0 1px 0 #ffffff2e;text-align:right}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:12px;scrollbar-width:none;
+ background:radial-gradient(120% 340px at 50% 0,#6a5647 0,#33291f00 100%),linear-gradient(90deg,#0009,#0000 9% 91%,#0009),#211b18;
+ box-shadow:0 0 0 2px #1a0606,0 0 0 5px #a9b0b5,0 0 0 6px #4d5257,0 10px 30px #000a}
 main::-webkit-scrollbar{display:none}
-.tools{padding:16px 12px 4px;display:grid;gap:10px}
-.find{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-radius:12px;background:#fff}
-.find svg{width:22px;flex:none;fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round}
-.find input{flex:1;height:100%;border:0;outline:0;background:none;font:500 16px Rubik,sans-serif;color:var(--ink);user-select:text;-webkit-user-select:text}
-.find:focus-within{outline:3px solid #0b6bff}
+.tools{padding:14px 12px 4px;display:grid;gap:10px}
+.find{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-radius:8px;background:#0e0b0acc;box-shadow:inset 0 0 0 1px #ffffff26;color:#f2ece6}
+.find svg{width:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.find input{flex:1;height:100%;border:0;outline:0;background:none;font:500 16px Rubik,sans-serif;color:inherit;user-select:text;-webkit-user-select:text}
+.find input::placeholder{color:#b9aea5}
+.find:focus-within{box-shadow:inset 0 0 0 2px #ffb35c}
 #kinds{display:flex;gap:8px;overflow-x:auto;margin:0 -12px;padding:2px 12px;scrollbar-width:none}
 #kinds::-webkit-scrollbar{display:none}
-#kinds button{flex:none;height:44px;padding:0 16px;border-radius:22px;background:var(--shelf);color:#fff;font-weight:600}
-#kinds button[aria-pressed=true]{background:var(--body);color:var(--ink)}
-#shelves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:24px}
-@media(min-width:640px){#shelves{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.snack{display:block;padding:14px 10px 0;text-align:center;text-decoration:none;color:#fff}
-.snack .pack{display:block;width:min(100%,164px);margin:auto;transform-origin:50% 100%;transition:transform .12s}
-.snack:active .pack{transform:scale(.95)}
-.snack svg{display:block;width:100%}
-.snack .lip{display:flex;justify-content:center;align-items:center;height:32px;margin:0 -10px;background:var(--shelf);border-top:4px solid #a3567a;font-size:14px;font-weight:600;white-space:nowrap}
+#kinds button{flex:none;height:44px;padding:0 15px;border-radius:8px;background:#ffffff17;color:#eee4db;font-weight:600}
+#kinds button[aria-pressed=true]{background:#f3ece4;color:#241510}
+#shelves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:16px}
+@media(min-width:640px){#shelves{grid-template-columns:repeat(6,minmax(0,1fr))}.snack.big{grid-column:span 2!important}}
+.snack{display:block;padding:14px 8px 0;text-decoration:none;color:#f2ece6}
+.snack.big{grid-column:1/-1;padding:14px 12px 0}
+.pack{position:relative;display:block;transform-origin:50% 100%;transition:transform .12s;filter:drop-shadow(0 7px 7px #000b)}
+.pack img{display:block;width:100%;height:auto;object-fit:cover;background:#3a2f29}
+.bag{display:block;position:relative;clip-path:polygon(0.0% 4px,3.3% 0px,6.7% 4px,10.0% 0px,13.3% 4px,16.7% 0px,20.0% 4px,23.3% 0px,26.7% 4px,30.0% 0px,33.3% 4px,36.7% 0px,40.0% 4px,43.3% 0px,46.7% 4px,50.0% 0px,53.3% 4px,56.7% 0px,60.0% 4px,63.3% 0px,66.7% 4px,70.0% 0px,73.3% 4px,76.7% 0px,80.0% 4px,83.3% 0px,86.7% 4px,90.0% 0px,93.3% 4px,96.7% 0px,100.0% 4px,100.0% calc(100% - 4px),96.7% calc(100% - 0px),93.3% calc(100% - 4px),90.0% calc(100% - 0px),86.7% calc(100% - 4px),83.3% calc(100% - 0px),80.0% calc(100% - 4px),76.7% calc(100% - 0px),73.3% calc(100% - 4px),70.0% calc(100% - 0px),66.7% calc(100% - 4px),63.3% calc(100% - 0px),60.0% calc(100% - 4px),56.7% calc(100% - 0px),53.3% calc(100% - 4px),50.0% calc(100% - 0px),46.7% calc(100% - 4px),43.3% calc(100% - 0px),40.0% calc(100% - 4px),36.7% calc(100% - 0px),33.3% calc(100% - 4px),30.0% calc(100% - 0px),26.7% calc(100% - 4px),23.3% calc(100% - 0px),20.0% calc(100% - 4px),16.7% calc(100% - 0px),13.3% calc(100% - 4px),10.0% calc(100% - 0px),6.7% calc(100% - 4px),3.3% calc(100% - 0px),0.0% calc(100% - 4px))}
+.foil{position:absolute;inset:0;background:linear-gradient(#ffffff55,#ffffff00 3px 9px,#0005 10px,#0000 12px),linear-gradient(0deg,#0008,#0000 3px 9px,#fff5 10px,#0000 12px),linear-gradient(0deg,#0a0605f2,#0a0605cc 34px,#0a060500 78px),linear-gradient(100deg,#fff0 3%,#ffffff4d 7%,#fff0 13% 84%,#0000 88%,#0006)}
+.crinkle{position:absolute;inset:0;background:url(assets/foil.webp) 50%/cover;mix-blend-mode:soft-light;opacity:.5}
+.pack b{position:absolute;left:12px;right:8px;bottom:15px;font:400 17px/1.05 "Russo One",sans-serif;color:#fff;text-shadow:0 1px 3px #000}
+.big .pack b{left:16px;bottom:17px;font-size:25px}
+.snack:active .pack{transform:scale(.96)}
+.lip{display:flex;align-items:center;height:30px;margin:0 -8px;padding:0 14px;font-size:13px;font-weight:600;white-space:nowrap;color:#2a2320;background:linear-gradient(#f4f6f7,#a9b0b5 45%,#858c92 50%,#c5cbd0);box-shadow:0 7px 9px #000a}
+.big .lip{margin:0 -12px;padding:0 20px}
 .snack.drop .pack{transition:transform .5s cubic-bezier(.5,0,.9,.6),opacity .1s .42s;transform:translateY(90vh) rotate(24deg);opacity:0}
 .snack.drop{position:relative;z-index:3}
-#none{color:#fff;text-align:center;padding:30px 16px}
-#none button{text-decoration:underline;font-weight:700;min-height:44px}
-footer{display:flex;gap:12px;align-items:center;padding:14px 4px calc(12px + var(--b))}
-.tray{flex:1;height:52px;border-radius:12px;background:linear-gradient(#1d0a12 45%,#5a2a3e 45%,#472031);box-shadow:0 0 0 4px var(--edge)}
-.tray.hit{animation:hit .25s}
-@keyframes hit{40%{transform:translateY(5px)}}
-#lucky{height:52px;padding:0 24px;border-radius:26px;background:var(--red);color:#fff;font:400 18px "Titan One",sans-serif;box-shadow:0 5px 0 #a51812}
-#lucky:active{transform:translateY(4px);box-shadow:0 1px 0 #a51812}
+#none,#kids{color:#e6dcd3;text-align:center;padding:26px 16px;margin:0;font-size:15px}
+#none button,#kids a{color:inherit;text-decoration:underline;font-weight:700;display:inline-block;line-height:44px}
+footer{display:flex;gap:12px;align-items:center;padding:16px 2px calc(12px + var(--b))}
+.tray{flex:1;height:52px;border-radius:8px;background:#0b0505;box-shadow:0 0 0 2px #1a0606,0 0 0 4px #a9b0b5,inset 0 6px 14px #000;padding:5px}
+.tray i{display:block;height:26px;border-radius:4px;background:linear-gradient(#5e656b,#2d3236);transform-origin:50% 0}
+.tray.hit i{animation:hit .3s}
+@keyframes hit{40%{transform:scaleY(.55)}}
+#lucky{height:52px;padding:0 22px;border-radius:8px;background:linear-gradient(#fbfcfc,#b3babf 48%,#8f979d 52%,#d5dade);color:#2a1210;font:400 17px "Russo One",sans-serif;box-shadow:0 3px 8px #0009,inset 0 0 0 1px #fff6}
+#lucky:active{transform:translateY(2px);filter:brightness(.88)}
 
 /* a game */
 #play{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--g,#222);padding:var(--t) var(--r) 0 var(--l)}
@@ -50,19 +61,21 @@ footer{display:flex;gap:12px;align-items:center;padding:14px 4px calc(12px + var
 .bar button{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center}
 .bar button:first-child{margin-right:auto}
 .bar .score{text-align:center;min-width:62px;font-size:13px;line-height:1.15}.bar .score:last-of-type{margin-right:auto}
-.bar .score b{display:block;font:400 22px/1 "Titan One",sans-serif}
+.bar .score b{display:block;font:400 22px/1 "Russo One",sans-serif}
 .bar svg{width:28px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 #save[aria-pressed=true] svg{fill:currentColor}
 #mute .off,#mute[aria-pressed=false] .on{display:none}#mute[aria-pressed=false] .off{display:block}
 #stage{flex:1;position:relative;min-height:0;display:flex;justify-content:center}
 canvas{display:block;touch-action:none}
-#how{position:absolute;left:0;right:0;bottom:calc(26px + var(--b));margin:auto;width:fit-content;max-width:min(86%,340px);padding:12px 18px;border-radius:16px;background:#fff;color:var(--ink);font-weight:600;text-align:center;pointer-events:none;transition:opacity .25s}
+#gl{position:absolute;top:0;pointer-events:none}#c{position:relative}
+#load{position:absolute;inset:0;margin:0;display:grid;place-items:center;background:var(--g,#222);color:#fff;font:400 22px "Russo One",sans-serif;z-index:1}
+#how{position:absolute;left:0;right:0;bottom:calc(26px + var(--b));margin:auto;width:fit-content;max-width:min(86%,340px);padding:12px 18px;border-radius:8px;background:#12161bee;box-shadow:0 0 0 1px #ffffff2e,0 8px 24px #0008;color:#fff;font-weight:500;text-align:center;pointer-events:none;transition:opacity .25s}
 #how.off{opacity:0}
-#card{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:#0006}
-#card>div{width:min(100%,320px);padding:26px 22px 20px;border-radius:24px;background:#fff;color:var(--ink);text-align:center;display:grid;gap:10px;animation:up .25s}
+#card{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:#000a}
+#card>div{width:min(100%,320px);padding:26px 22px 20px;border-radius:12px;background:linear-gradient(#2c333b,#171b20);box-shadow:0 0 0 1px #ffffff2e,0 18px 50px #000c;color:#fff;text-align:center;display:grid;gap:10px;animation:up .25s}
 @keyframes up{from{transform:translateY(24px);opacity:0}}
 #card h2{font-size:32px}#card p{margin:0}#cs{font-size:18px;font-weight:600}
-#card button{min-height:52px;border-radius:26px;font-weight:700}
-#again{background:var(--red);color:#fff;font:400 20px "Titan One",sans-serif!important;margin-top:6px}
-#next{background:#ffe9ad}
+#card button{min-height:52px;border-radius:8px;font-weight:700}
+#again{background:linear-gradient(#dc3a30,#a81b17);color:#fff;font:400 20px "Russo One",sans-serif!important;margin-top:6px}
+#next{background:#ffffff1c}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

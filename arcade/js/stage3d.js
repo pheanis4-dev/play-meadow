@@ -1,0 +1,40 @@
+// The 3D stage. A game with a view in js/3d/ is drawn here with real light and shadow, and its dials and
+// labels go on the flat canvas on top. If a phone cannot do 3D, the game's own flat drawing is used instead.
+const Stage=(()=>{
+let T=null,R=null,busy=null,view=null,failed=false;const views={},cv=document.getElementById('gl');
+const lib=()=>busy??=import(new URL('vendor/three.min.js',document.baseURI).href).then(m=>{T=m;R=new T.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});R.toneMapping=T.ACESFilmicToneMapping;R.outputColorSpace=T.SRGBColorSpace;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFShadowMap;R.info.autoReset=true;kit()}).catch(e=>{failed=true;console.warn('3D is off:',e.message)});
+const K={},images=new Map();
+const image=n=>{if(!images.has(n))images.set(n,new T.TextureLoader().loadAsync(new URL('assets/'+n,document.baseURI).href).then(t=>{t.colorSpace=T.SRGBColorSpace;t.keep=true;return t}));return images.get(n)};
+function kit(){
+ K.T=T;K.image=image;
+ K.mat=(color,o={})=>new T.MeshStandardMaterial({color,roughness:.7,...o});
+ K.mesh=(g,m,x=0,y=0,z=0,p)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p?.add(o);return o};
+ // a picture painted in code; paint(g,w,h)
+ K.paint=(w,h,paint,o={})=>{const q=document.createElement('canvas');q.width=w;q.height=h;paint(q.getContext('2d'),w,h);const t=new T.CanvasTexture(q);t.colorSpace=o.data?T.NoColorSpace:T.SRGBColorSpace;t.anisotropy=8;if(o.repeat){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(...o.repeat)}return t};
+ // speckle, so no surface is one flat colour
+ K.grain=(g,w,h,amt=18,size=1)=>{const d=g.getImageData(0,0,w,h),a=d.data;for(let y=0;y<h;y+=size)for(let x=0;x<w;x+=size){const n=(Math.random()-.5)*amt;for(let v=0;v<size&&y+v<h;v++)for(let u=0;u<size&&x+u<w;u++){const i=((y+v)*w+x+u)*4;a[i]+=n;a[i+1]+=n;a[i+2]+=n}}g.putImageData(d,0,0)};
+ K.blotch=(g,w,h,cols,n,r)=>{for(let i=0;i<n;i++){const x=Math.random()*w,y=Math.random()*h,q=r*(.4+Math.random()*.8);for(const[X,Y]of[[x,y],[x-w,y],[x+w,y],[x,y-h],[x,y+h]]){if(X<-q||Y<-q||X>w+q||Y>h+q)continue;const k=g.createRadialGradient(X,Y,0,X,Y,q),c=cols[i%cols.length];k.addColorStop(0,c);k.addColorStop(1,c.slice(0,7)+'00');g.fillStyle=k;g.fillRect(X-q,Y-q,q*2,q*2)}}};
+ // a smooth hull through cross-sections [z, half width, half height, centre y, squareness]
+ K.loft=(secs,n=24,caps=true)=>{const p=[],uv=[],ix=[];secs.forEach(([z,w,h,y=0,sq=2],i)=>{for(let k=0;k<=n;k++){const a=k/n*Math.PI*2,c=Math.cos(a),s=Math.sin(a),e=2/sq;p.push(Math.sign(c)*Math.abs(c)**e*w,y+Math.sign(s)*Math.abs(s)**e*h,z);uv.push(k/n,i/(secs.length-1))}});for(let i=0;i<secs.length-1;i++)for(let k=0;k<n;k++){const a=i*(n+1)+k,b=a+n+1;ix.push(a,b,a+1,a+1,b,b+1)}
+  if(caps)for(const[i,f]of[[0,1],[secs.length-1,0]]){const s=secs[i],m=p.length/3;p.push(0,s[3]||0,s[0]);uv.push(.5,i?1:0);for(let k=0;k<n;k++){const a=i*(n+1)+k;f?ix.push(m,a,a+1):ix.push(m,a+1,a)}}
+  if(secs[0][0]>secs[secs.length-1][0])for(let i=0;i<ix.length;i+=3)[ix[i],ix[i+1]]=[ix[i+1],ix[i]];const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();
+  const N=g.attributes.normal;for(let i=0;i<secs.length;i++){const a=i*(n+1),b=a+n,x=N.getX(a)+N.getX(b),y=N.getY(a)+N.getY(b),z=N.getZ(a)+N.getZ(b),l=Math.hypot(x,y,z)||1;N.setXYZ(a,x/l,y/l,z/l);N.setXYZ(b,x/l,y/l,z/l)}return g};
+ // a box with bevelled edges, standing on y=0
+ K.block=(w,h,d,r=1)=>{const s=new T.Shape(),a=w/2-r,b=d/2-r;s.moveTo(-a,-b-0);s.lineTo(a,-b);s.lineTo(a,b);s.lineTo(-a,b);s.closePath();const g=new T.ExtrudeGeometry(s,{depth:Math.max(.01,h-r*2),bevelEnabled:true,bevelSize:r,bevelThickness:r,bevelSegments:2});g.rotateX(-Math.PI/2);g.translate(0,r,0);return g};
+ // several pieces [geometry, colour, x,y,z, rx,ry,rz, scale] baked into one, so big crowds stay cheap
+ K.merge=list=>{const gs=list.map(([g,col,x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1])=>{g=g.index?g.toNonIndexed():g.clone();const S=Array.isArray(s)?new T.Vector3(...s):new T.Vector3(s,s,s);g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),S));for(const k in g.attributes)if(k!=='position'&&k!=='normal')g.deleteAttribute(k);const n=g.attributes.position.count,a=new Float32Array(n*3),c=new T.Color(col);for(let i=0;i<n;i++)c.toArray(a,i*3);g.setAttribute('color',new T.BufferAttribute(a,3));return g});return T.mergeGeometries(gs)};
+ K.crowd=(g,m,spots,scene,shadow=true)=>{const o=new T.InstancedMesh(g,m,spots.length),M=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler;spots.forEach(([x,y,z,ry=0,s=1],i)=>{q.setFromEuler(e.set(0,ry,0));o.setMatrixAt(i,M.compose(new T.Vector3(x,y,z),q,Array.isArray(s)?new T.Vector3(...s):new T.Vector3(s,s,s)))});o.castShadow=shadow;o.receiveShadow=true;o.frustumCulled=false;scene.add(o);return o};
+ K.sun=(scene,col,k,dir,span,size=1024)=>{const s=new T.DirectionalLight(col,k);s.castShadow=true;s.shadow.mapSize.set(size,size);const c=s.shadow.camera;c.left=-span;c.right=span;c.top=span;c.bottom=-span;c.near=1;c.far=3000;s.shadow.bias=-.0006;s.shadow.normalBias=.6;const d=new T.Vector3(...dir).normalize();s.aim=(x,y,z,far=900)=>{s.target.position.set(x,y,z);s.position.copy(d).multiplyScalar(far).add(s.target.position)};s.aim(0,0,0);scene.add(s,s.target);return s};
+ // light from all around, so paint and glass have something to mirror
+ K.sky=(scene,top,mid,low,k=1,glow)=>{const s=new T.Scene();s.add(new T.Mesh(new T.SphereGeometry(50,32,16),new T.ShaderMaterial({side:T.BackSide,uniforms:{a:{value:new T.Color(top)},b:{value:new T.Color(mid)},c:{value:new T.Color(low)}},vertexShader:'varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 v;uniform vec3 a,b,c;void main(){float y=normalize(v).y;gl_FragColor=vec4(y>0.?mix(b,a,pow(y,.6)):mix(b,c,min(1.,-y*4.)),1.);}'})));for(const[x,y,z,r,col,e]of glow||[]){const m=new T.Mesh(new T.SphereGeometry(r,12,8),new T.MeshBasicMaterial({color:new T.Color(col).multiplyScalar(e)}));m.position.set(x,y,z);s.add(m)}const p=new T.PMREMGenerator(R),t=p.fromScene(s,.03);p.dispose();scene.environment=t.texture;scene.environmentIntensity=k;scene.userData.env=t};
+ // A camera tipped forward over a flat board. A board spot (x,y) lands on exactly the same screen spot as in the flat game.
+ K.board=(tilt)=>{const s=Math.sin(tilt),c=Math.cos(tilt),cam=new T.OrthographicCamera(-1,1,1,-1,1,4000);return{cam,s,c,z:y=>y/s,frame(x,y,w,h){cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2;const X=x+w/2,Z=(y+h/2)/s;cam.position.set(X,1500*s,Z+1500*c);cam.lookAt(X,0,Z);cam.updateProjectionMatrix()}}};
+}
+function drop(){if(!view)return;view.dispose?.();const seen=new Set;view.scene.traverse(o=>{o.geometry?.dispose();for(const m of[].concat(o.material||[])){if(seen.has(m))continue;seen.add(m);for(const k in m)if(m[k]?.isTexture&&!m[k].keep)m[k].dispose();m.dispose()}if(o.isInstancedMesh)o.dispose();o.shadow?.map?.dispose()});view.scene.userData.env?.dispose();view=null}
+return{views,get on(){return!!view},get failed(){return failed},has:id=>!!views[id]&&!failed,
+ // load the library and any pictures the view needs
+ async ready(id){await lib();if(failed)return false;try{await Promise.all((views[id].images||[]).map(image));return true}catch{return false}},
+ async mount(id,api,game){drop();try{const v=views[id],pics={};for(const n of v.images||[])pics[n]=await image(n);R.toneMappingExposure=1;view=v.build(K,api,game,pics,R);cv.hidden=false;return true}catch(e){console.error('3D view failed:',e.stack);drop();cv.hidden=true;return false}},
+ drop(){drop();cv.hidden=true},
+ size(w,h,d){if(!R)return;R.setPixelRatio(Math.min(d,2));R.setSize(w,h)},
+ draw(dt){if(!view)return;const s=R.getSize(new T.Vector2),b=view.frame(dt)||{h:1};R.setScissorTest(b.h<1);const h=Math.round(s.y*b.h);R.setViewport(0,s.y-h,s.x,h);R.setScissor(0,s.y-h,s.x,h);R.render(view.scene,view.cam)},get R(){return R}}})();

@@ -21,7 +21,7 @@ Snack.add({id:'pocket-putt',name:'Pocket Putt',kind:'Skill',low:true,unit:'Shots
   const putt=(vx,vy)=>{if(state!=='aim')return;safe=[b.x,b.y];b.vx=vx;b.vy=vy;shots++;total++;a.score=total;state='roll';a.sfx('drop',1.6)};
   const shot=()=>{const dx=drag.a.x-drag.b.x,dy=drag.a.y-drag.b.y,d=Math.hypot(dx,dy),p=Math.min(130,d);return d<12?null:{x:dx/d,y:dy/d,p}};
   const after=()=>{card.push(shots);n++;if(n<PUTT.length)load();else{const par=PUTT.reduce((s,q)=>s+q.par,0),d=total-par;a.sfx('win');n=PUTT.length-1;state='end';a.end({title:'Round done',sub:`${total} shots, ${d===0?'level with par':Math.abs(d)+(d<0?' under par':' over par')}`,delay:.3})}};
-  return{putt,get hole(){return n},set hole(v){n=v;load()},get ball(){return b},get state(){return state},down(p){if(state==='aim')drag={a:p,b:p}},move(p){if(drag)drag.b=p},cancel(){drag=null},up(){if(!drag)return;const s=shot();drag=null;if(s)putt(s.x*s.p*5,s.y*s.p*5)},
+  return{putt,get putt3(){return{q:PUTT[n],n,b,k,oX,oY,time,poly,shift}},get hole(){return n},set hole(v){n=v;load()},get ball(){return b},get state(){return state},down(p){if(state==='aim')drag={a:p,b:p}},move(p){if(drag)drag.b=p},cancel(){drag=null},up(){if(!drag)return;const s=shot();drag=null;if(s)putt(s.x*s.p*5,s.y*s.p*5)},
    update(dt){time+=dt;const q=PUTT[n];if(state==='in'||state==='wet'){wait-=dt;b.s=Math.max(0,b.s-dt*4);if(wait<=0){if(state==='in')after();else{b.x=safe[0];b.y=safe[1];b.s=1;b.vx=b.vy=0;state='aim';limit()}}return}
     b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<20+r)push(1,0,20+r-b.x);if(b.x>340-r)push(-1,0,b.x-340+r);if(b.y<20+r)push(0,1,20+r-b.y);if(b.y>540-r)push(0,-1,b.y-540+r);
     q.w?.forEach(w=>edges(poly(w)));q.m?.forEach(m=>edges(poly(shift(m))));q.b?.forEach(([x,y,R])=>{const d=Math.hypot(b.x-x,b.y-y);if(d<R+r)push((b.x-x)/(d||1),(b.y-y)/(d||1),R+r-d,1.05)});
@@ -30,14 +30,15 @@ Snack.add({id:'pocket-putt',name:'Pocket Putt',kind:'Skill',low:true,unit:'Shots
     if(inside(q.p,b.x,b.y)){state='wet';wait=.7;a.sfx('bad');a.burst(oX+b.x*k,oY+b.y*k,'#bfe9ff',14);total++;shots++;a.score=total;a.say('Splash! +1 shot',W/2,oY+(b.y-30)*k);return}
     if(state==='roll'){const f=(70+.6*v)*(inside(q.s,b.x,b.y)?6:1)*dt;if(v<=f||v<5){b.vx=b.vy=0;state='aim';limit()}else{b.vx*=1-f/v;b.vy*=1-f/v}}
     else if(v>0)b.vx=b.vy=0},
-   draw(c){const q=PUTT[n];c.fillStyle='#8a4b22';c.fillRect(-9,-9,W+18,H+18);label(c,`Hole ${n+1} of 9`,W/2-66,22,20,'#fff');label(c,`Par ${q.par}, shot ${shots+(state==='aim')}`,W/2+76,22,18,'#ffd9b0');c.save();c.translate(oX,oY);c.scale(k,k);
-    box(c,8,12,344,544,18,'#4f2810');box(c,8,8,344,544,18,'#c9803f');box(c,20,20,320,520,6,'#3fae5a');c.save();box(c,20,20,320,520,6);c.clip();c.fillStyle='#49bb64';for(let i=0;i<14;i+=2)c.fillRect(20,20+i*40,320,40);
+   draw(c){const q=PUTT[n],flat=!a.three;if(flat){c.fillStyle='#8a4b22';c.fillRect(-9,-9,W+18,H+18)}else box(c,8,4,W-16,34,8,'#10201acc');label(c,`Hole ${n+1} of 9`,W/2-66,22,20,'#fff');label(c,`Par ${q.par}, shot ${shots+(state==='aim')}`,W/2+76,22,18,'#ffd9b0');c.save();c.translate(oX,oY);c.scale(k,k);
+    if(flat){box(c,8,12,344,544,18,'#4f2810');box(c,8,8,344,544,18,'#c9803f');box(c,20,20,320,520,6,'#3fae5a');c.save();box(c,20,20,320,520,6);c.clip();c.fillStyle='#49bb64';for(let i=0;i<14;i+=2)c.fillRect(20,20+i*40,320,40);
     q.s?.forEach(([x,y,w,h])=>box(c,x,y,w,h,30,'#f2d58a'));q.p?.forEach(([x,y,w,h])=>{box(c,x-4,y-4,w+8,h+8,26,'#2f8f49');box(c,x,y,w,h,22,'#3aa7e0');for(let i=0;i<3;i++)box(c,x+18+i*(w/3.4),y+18+((time*9+i*40)%Math.max(10,h-36)),20,3,2,'#a6defa')});
     const solid=(p,f,g)=>{for(const[d,col]of[[6,'#0003'],[3,g],[0,f]]){c.fillStyle=col;c.beginPath();p.forEach(([x,y])=>c.lineTo(x,y+d));c.fill()}};
     q.w?.forEach(w=>solid(poly(w),'#c9803f','#8a4b22'));
     dot(c,q.h[0],q.h[1],12,'#123c1e');c.restore();
-    q.m?.forEach(m=>solid(poly(shift(m)),'#e8352e','#a01c17'));q.b?.forEach(([x,y,R])=>{dot(c,x,y+4,R,'#0003');dot(c,x,y,R,'#ff8fb0');dot(c,x,y,R*.62,'#fff')});
+    q.m?.forEach(m=>solid(poly(shift(m)),'#e8352e','#a01c17'));q.b?.forEach(([x,y,R])=>{dot(c,x,y+4,R,'#0003');dot(c,x,y,R,'#ff8fb0');dot(c,x,y,R*.62,'#fff')})}
     if(drag){const s=shot();if(s){c.fillStyle='#fff';for(let i=1;i<=9;i++)if(i*14<s.p*1.1+14)dot(c,b.x+s.x*i*15,b.y+s.y*i*15,4.500-i*.25,s.p>100?'#ffd84a':'#fff')}}
+    if(!flat){c.restore();return}
     if(b.s){dot(c,b.x+2,b.y+4,r*b.s,'#0004');dot(c,b.x,b.y,r*b.s,'#fff');dot(c,b.x-2,b.y-2,2.500*b.s,'#dfe8e2')}
     c.fillStyle='#fff';c.fillRect(q.h[0]-1.500,q.h[1]-46,3,46);c.fillStyle='#e8352e';c.beginPath();c.moveTo(q.h[0]+1,q.h[1]-46);c.lineTo(q.h[0]+24,q.h[1]-38+Math.sin(time*4)*1.500);c.lineTo(q.h[0]+1,q.h[1]-29);c.fill();c.restore()}};
   function limit(){if(shots>=8){a.say('Moving on',W/2,H/2);after()}}}});
