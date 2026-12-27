@@ -64,4 +64,5 @@ const tones3=new Map(),tone=(f,k)=>{const key=f+k;if(tones3.has(key))return tone
  wood=(a,b)=>(g,w,h)=>{g.fillStyle=a;g.fillRect(0,0,w,h);const r=seeded(3);for(let i=0;i<w/2.5;i++){g.strokeStyle=i%2?b+'66':'#ffffff18';g.lineWidth=.5+r();const y=r()*h;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(w*.3,y+2,w*.6,y-2,w,y);g.stroke()}g.fillStyle='#00000088';g.fillRect(0,h-1.300,w,1.300);g.fillStyle='#ffffff22';g.fillRect(0,0,w,.8)},
  label=(c,t,x,y,size,f,font='"Russo One"')=>{c.font=`${size}px ${font},sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillStyle=f;c.fillText(t,x,y)};
 // Repeatable random numbers, so a level is the same each time
+const no3d=(c,a)=>{c.fillStyle='#10161d';c.fillRect(-9,-9,a.W+18,a.H+18);label(c,'This game needs 3D graphics.',180,a.H/2-14,18,'#fff');label(c,'This browser has them turned off.',180,a.H/2+16,15,'#b8c4cf','Rubik')},pill=(c,x,y,w,h,f='#0b1218cc')=>box(c,x,y,w,h,8,f);
 const seeded=n=>()=>{n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};

@@ -3,14 +3,14 @@
 const $=id=>document.getElementById(id),{store,games}=Snack;
 // Two other games live beside this folder on the web, so they are left out anywhere else.
 const beside=/\/arcade\/(index\.html)?$/.test(location.pathname),neighbours=beside?[{id:'sunrise-gt',name:'Sunrise GT',kind:'Action',href:'../racer/',words:'racing car 3d drive',big:1}]:[];
-$('kids').hidden=!beside;const BIG=['sky-school','snow-shift','clover-acre','pocket-putt','pudding-pile'];
-const big=g=>g.big||BIG.includes(g.id),all=[...[...games,...neighbours].filter(big),...games.filter(g=>!big(g))],kinds=['All','Action','Puzzle','Skill','2 players','Saved'];
+$('kids').hidden=!beside;const DEEP=['sky-school','powder-line','top-corner','deep-lantern','ten-down','booster-back','snow-shift','clover-acre','pocket-putt','pudding-pile'],BIG=['sky-school','booster-back','powder-line'];
+const big=g=>g.big||BIG.includes(g.id),deep=g=>g.href||DEEP.includes(g.id),all=[...['sky-school','powder-line'],0,...['top-corner','deep-lantern','ten-down','snow-shift','booster-back','clover-acre','pocket-putt','pudding-pile']].flatMap(i=>i?games.filter(g=>g.id===i):neighbours).concat(games.filter(g=>!deep(g))),kinds=['All','3D','Action','Puzzle','Skill','2 players','Saved'];
 let kind='All',busy=false;
 const saved=()=>store.get('saved',[]);
 // A foil packet: the game's own picture, crimped ends and crinkled light on top
-const pack=g=>`<span class="pack"><span class="bag"><img src="shots/${g.id}.webp" alt="" loading="lazy" decoding="async" width="${big(g)?720:480}" height="${big(g)?464:480}"><i class="crinkle"></i><i class="foil"></i></span><b>${g.name}</b></span>`;
+const pack=g=>`<span class="pack"><span class="bag"><img src="shots/${g.id}.webp" alt="" loading="lazy" decoding="async" width="${big(g)?720:480}" height="${big(g)?464:480}" style="aspect-ratio:${big(g)?'720/464':1}"><i class="crinkle"></i><i class="foil"></i></span><b>${g.name}</b></span>`;
 const note=g=>{const b=store.get('best-'+g.id,null);return b==null?(g.href?'Full game':g.kind):`Best ${b}`};
-function draw(){const q=$('find').value.trim().toLowerCase(),s=saved(),list=all.filter(g=>(kind==='All'||(kind==='Saved'?s.includes(g.id):kind==='2 players'?g.two:g.kind===kind))&&(!q||(g.name+' '+g.kind+' '+(g.words||'')).toLowerCase().includes(q)));
+function draw(){const q=$('find').value.trim().toLowerCase(),s=saved(),list=all.filter(g=>(kind==='All'||(kind==='Saved'?s.includes(g.id):kind==='2 players'?g.two:kind==='3D'?deep(g):g.kind===kind))&&(!q||(g.name+' '+g.kind+' '+(g.words||'')).toLowerCase().includes(q)));
  $('shelves').innerHTML=list.map(g=>`<a class="snack${big(g)?' big':''}" href="${g.href||'#'+g.id}" data-id="${g.id}" aria-label="Play ${g.name}">${pack(g)}<span class="lip">${note(g)}</span></a>`).join('');
  $('none').hidden=!!list.length;$('none').firstChild.textContent=kind==='Saved'&&!q?'No saved games yet. Tap the heart inside a game to keep it here. ':'Nothing on this shelf. ';
  $('kinds').innerHTML=kinds.map(k=>`<button data-k="${k}" aria-pressed="${k===kind}">${k}</button>`).join('')}

@@ -1,0 +1,21 @@
+// Deep Lantern: steer a small submarine through a sea cave. Metres and seconds; z runs into the cave.
+Snack.add({id:'deep-lantern',name:'Deep Lantern',kind:'Action',words:'submarine underwater sea ocean cave dive explore crystals 3d',ground:'#06222b',ink:'#fff',unit:'Crystals',how:'Drag to steer the submarine. Crystals recharge your lamp.',wait:true,
+start(a){
+const cx=z=>(8*Math.sin(z*.012)+4*Math.sin(z*.031))*Math.min(1,z/80),cy=z=>(5*Math.sin(z*.017+2)+2*Math.sin(z*.04))*Math.min(1,z/80),wide=z=>7.600-Math.min(1.800,z/900),STEP=42,cache=new Map(),seed=Math.random()*1e6|0;
+// One obstacle every 42 m, with the crystals always laid through the open side
+const part=i=>{if(cache.has(i))return cache.get(i);const r=seeded(seed+i*613),z=i*STEP,R=wide(z),o={z,i,bars:[],gems:[],jelly:null};r();let tx=0,ty=0;if(i>1){const k=r(),s=r()<.5?-1:1,hard=Math.min(1,i/22);if(k<.38){const x=s*(.2+r()*1.900);o.bars.push({v:1,x,r:1.050+hard*.5});tx=x>0?x-3.400:x+3.400}else if(k<.7){const y=s*(.2+r()*1.900);o.bars.push({v:0,y,r:1+hard*.45});ty=y>0?y-3.300:y+3.300}else if(k<.86&&i>4){const x=s*1.700,y=(r()<.5?-1:1)*1.700;o.bars.push({v:1,x,r:.95},{v:0,y,r:.95});tx=x>0?-1.900:1.900;ty=y>0?-1.900:1.900}else{o.jelly={x:s*1.500,y:0,p:r()*6,r:1.150};tx=-s*2.700}}else{tx=(r()-.5)*4;ty=(r()-.5)*3}
+ for(let k=0;k<4;k++){const q=z-6+k*4;o.gems.push({x:cx(q)+tx,y:cy(q)+ty,z:q,got:false})}o.tx=tx;o.ty=ty;cache.set(i,o);if(cache.size>14)cache.delete(Math.min(...cache.keys()));return o};
+const jell=(o,t)=>({x:cx(o.z)+o.jelly.x+Math.sin(t*.7+o.jelly.p)*.8,y:cy(o.z)+Math.sin(t*1.100+o.jelly.p)*2.200,z:o.z});
+const p={x:0,y:0,z:-6,v:11,vx:0,vy:0,hull:3,power:100,hurt:0};let sx=0,sy=0,grip=null,t=0,row=0;
+const hit=(why,nx,ny)=>{p.vx=nx*7;p.vy=ny*7;if(p.hurt>0)return;p.hurt=1.600;p.hull--;p.v*=.6;row=0;a.shake(12);a.sfx('hit',.6);a.sfx('bad');if(p.hull<=0)a.end({title:'Hull breached',sub:`${why}. ${Math.round(p.z)} metres in`,delay:1.300});else a.say(p.hull===1?'One more hit!':'Careful!',180,a.H*.3,'#ffb0a0')};
+return{after:true,get s(){return{p,cx,cy,wide,part,jell,STEP,t,sx,sy}},steer(x,y){sx=x;sy=y},
+ down(q){grip={x:q.x,y:q.y}},move(q){if(!grip)return;let x=(q.x-grip.x)/58,y=(q.y-grip.y)/58,l=Math.hypot(x,y);if(l>1){grip.x+=(x-x/l)*58;grip.y+=(y-y/l)*58;x/=l;y/=l}sx=x;sy=-y},up(){grip=null;sx=sy=0},
+ update(dt,dead){t+=dt;if(dead){p.v*=1-dt*1.500;p.z+=p.v*dt;p.y-=dt*1.200;return}const K=a.keys;let x=sx,y=sy;if(K.has('ArrowLeft'))x=-1;if(K.has('ArrowRight'))x=1;if(K.has('ArrowUp'))y=1;if(K.has('ArrowDown'))y=-1;
+  p.v+=(11+Math.min(9,p.z/170)-p.v)*dt;p.vx+=(x*9.500-p.vx)*Math.min(1,dt*4.500);p.vy+=(y*8.500-p.vy)*Math.min(1,dt*4.500);p.x+=(p.vx+(cx(p.z+1)-cx(p.z))*p.v)*dt;p.y+=(p.vy+(cy(p.z+1)-cy(p.z))*p.v)*dt;const oz=p.z;p.z+=p.v*dt;p.hurt=Math.max(0,p.hurt-dt);p.power-=dt*(3+Math.min(1.600,p.z/900));a.hum(40+p.v*1.600,.013);
+  const dx=p.x-cx(p.z),dy=p.y-cy(p.z),l=Math.hypot(dx,dy),R=wide(p.z)-1.150;if(l>R){p.x-=dx/l*(l-R);p.y-=dy/l*(l-R);hit('You scraped the cave wall',-dx/l,-dy/l)}
+  const o=part(Math.round(p.z/STEP));if(o.z>=0){if(Math.abs(p.z-o.z)<1.700)for(const b of o.bars){const d=b.v?p.x-cx(o.z)-b.x:p.y-cy(o.z)-b.y;if(Math.abs(d)<b.r+.68)hit('You hit a rock column',b.v?Math.sign(d):0,b.v?0:Math.sign(d))}
+   if(o.jelly){const j=jell(o,t);if(Math.hypot(p.x-j.x,p.y-j.y,(p.z-j.z)*.7)<j.r?0:Math.hypot(p.x-j.x,p.y-j.y,(p.z-j.z)*.7)<1.750)hit('A jellyfish shorted the lamp',Math.sign(p.x-j.x)||1,0)}}
+  for(const q of[part(Math.floor(p.z/STEP)),part(Math.floor(p.z/STEP)+1)])for(const g of q.gems)if(!g.got&&Math.abs(g.z-p.z)<1.500&&Math.hypot(g.x-p.x,g.y-p.y)<1.600){g.got=true;row++;a.score++;p.power=Math.min(100,p.power+5.500);a.sfx('good',1+row%4*.12);if(row%12===0){a.score+=5;a.say('Perfect run +5',180,a.H*.32,'#9ff0e0');a.sfx('great')}}
+   else if(!g.got&&!g.miss&&g.z<p.z-2){g.miss=true;row=0}
+  if(p.power<=0){p.power=0;a.sfx('bad');a.end({title:'Lights out',sub:`The lamp ran down. ${Math.round(p.z)} metres in`,delay:1.300})}},
+ draw(c){if(!a.three)return no3d(c,a);pill(c,12,12,212,32);label(c,'Lamp',40,29,14,'#cfe6e4');box(c,66,21,148,14,4,'#0008');if(p.power>1)box(c,66,21,1.480*p.power,14,4,p.power<25?'#e2552f':'#e9b43a');pill(c,250,12,98,32);for(let i=0;i<3;i++){box(c,262+i*27,20,21,16,4,i<p.hull?'#e8edf0':'#2a363b')}if(p.power<25&&Math.sin(t*9)>0)label(c,'Find crystals',180,66,18,'#ffb080')}}}});
