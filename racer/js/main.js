@@ -20,6 +20,7 @@ addEventListener('resize',size);size();
 
 const T=buildTrack(),snd=new Sound();snd.on=opt.sound;
 const ctl=new Controls(stage,$('gas'),$('brake'),opt);
+ctl.findHost();let noTilt=false;
 let world,garage,fx,views=[],race,mode='menu',A,acc=0,last=0,count=0,shake=0,msgT=0,endT=0,camPos=new T3.Vector3,camLook=new T3.Vector3,snap=true,menuA=0,fovK=0;
 
 // ---------------------------------------------------------------- loading
@@ -43,17 +44,18 @@ const paints=()=>{[...$('paints').children].forEach((b,i)=>b.setAttribute('aria-
 const blurb={rookie:'Rookie: helps you brake and steer',racer:'Racer: a real fight',pro:'Pro: no helpers'};
 const lname=()=>{$('lname').textContent=blurb[opt.level];const b=records.best,w=['rookie','racer','pro'].filter(l=>records[l]===1).map(l=>LEVELS[l].name);$('rec').textContent=[b?'Best lap '+time(b):'',w.length?'Won '+w.join(', '):''].filter(Boolean).join('. ')};
 seg('levels',Object.entries(LEVELS).map(([k,v])=>[k,v.name]),()=>opt.level,v=>{opt.level=v;lname()});
-seg('oSteer',[['tilt','Tilt phone'],['slide','Slide thumb']],()=>opt.steer,v=>{opt.steer=v;if(v==='tilt')ctl.askTilt()});
+seg('oSteer',[['tilt','Turn phone'],['slide','Slide thumb']],()=>opt.steer,v=>{opt.steer=v;noTilt=false;if(v==='tilt')ctl.askTilt()});
 seg('oSense',[[.7,'Calm'],[1,'Normal'],[1.4,'Quick']],()=>opt.sense,v=>opt.sense=v);
 seg('oFlip',[[false,'Normal'],[true,'Swapped']],()=>opt.flip,v=>opt.flip=v);
 seg('oLine',[['auto','By level'],['on','On'],['off','Off']],()=>opt.line,v=>opt.line=v);
 seg('oLaps',[[1,'1'],[3,'3'],[5,'5'],[10,'10']],()=>opt.laps,v=>opt.laps=v);
 seg('oUnit',[['mph','mph'],['km/h','km/h']],()=>opt.unit,v=>opt.unit=v);
 seg('oSound',[[true,'On'],[false,'Off']],()=>opt.sound,v=>{opt.sound=v;snd.mute(!v)});
-function menu(){mode='menu';race=new Race(T,{level:opt.level});for(const[i,c]of race.cars.entries())if(i){c.reset(T.L-30-i*9,i%2?3:-3)}race.me.reset(24,-1.6);race.me.steer=-.32;snd.quiet();fx.clear();world.setGuide(false);['hud','pause','result','settings','how'].forEach(i=>show(i,false));show('menu');lname();snap=true;for(const v of views)v.init=0}
+function menu(){mode='menu';race=new Race(T,{level:opt.level});for(const[i,c]of race.cars.entries())if(i){c.reset(T.L-30-i*9,i%2?3:-3)}race.me.reset(24,-1.6);race.me.steer=-.32;snd.quiet();fx.clear();world.setGuide(false);['hud','pause','result','settings','how','noTilt'].forEach(i=>show(i,false));show('menu');lname();snap=true;for(const v of views)v.init=0}
 async function begin(kind){snd.start();
- if(opt.steer==='tilt'&&touchy&&!ctl.tiltSeen&&!await ctl.askTilt()){opt.noTilt=true}else if(ctl.tiltSeen)opt.noTilt=false;
- const slide=opt.steer!=='tilt'||opt.noTilt;$('how').classList.toggle('slide',slide);$('howSteer').textContent=!touchy?'Arrow keys or A and D. Up is gas, down is brake':slide?'Slide a thumb left or right while you hold a pedal':'Tilt the phone like a steering wheel';
+ if(opt.steer==='tilt'&&touchy&&!noTilt)while(!ctl.tiltSeen&&!await ctl.askTilt()){ // say so, rather than quietly changing the steering
+  $('tiltWhy').textContent=window.claude?'Turning the phone does not work inside the Claude app. Open this page in Safari instead, then tap Allow when it asks about motion.':'The phone is not sharing its motion. Close the game completely, open it again, tap Race, then tap Allow.';show('noTilt');const again=await new Promise(r=>{$('bTilt').onclick=()=>r(true);$('bSlide').onclick=()=>r(false)});show('noTilt',false);if(!again){noTilt=true;break}}
+ const slide=opt.steer!=='tilt'||noTilt;$('how').classList.toggle('slide',slide);$('howSteer').textContent=!touchy?'Arrow keys or A and D. Up is gas, down is brake':slide?'Slide a thumb left or right while you hold a pedal':'Turn the phone like a steering wheel';
  const seen=touchy?(slide?'slide':'tilt'):'keys';
  if(store.get('seen','')!==seen){show('how');await new Promise(r=>$('bHow').onclick=r);store.set('seen',seen);show('how',false)}
  start(kind)}

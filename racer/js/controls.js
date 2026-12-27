@@ -11,11 +11,16 @@ export class Controls{
   this.onTilt=e=>{if(e.beta==null)return;this.tiltSeen=true;
    // how far the long edge of the phone leans, whatever angle it is held at
    const lean=Math.asin(cl(Math.sin(e.beta*Math.PI/180),-1,1))*180/Math.PI,o=window.orientation??screen.orientation?.angle??90;this.tilt=(o===-90||o===270)?-lean:lean}}
+ async findHost(){try{const h=await window.claude?.use?.('permissions');if(h){this.hostState=await h.state('motion');this.host=h}}catch{}}
  pos(e){return this.turned()?e.clientY:e.clientX}
  reach(){return 78/this.opt.sense}
  sum(){let g=0,b=0,s=0;for(const t of this.touch.values()){if(t.k==='gas')g=1;else b=1;const d=(t.x-t.at)/this.reach();if(Math.abs(d)>Math.abs(s))s=d}this.gas=g;this.brake=b;this.slide=s;this.els.gas.classList.toggle('on',!!g);this.els.brake.classList.toggle('on',!!b)}
  // iPhones ask permission for tilt; must be called from a tap
- async askTilt(){const D=window.DeviceOrientationEvent;if(!D)return false;try{if(D.requestPermission&&await D.requestPermission()!=='granted')return false}catch{return false}removeEventListener('deviceorientation',this.onTilt);addEventListener('deviceorientation',this.onTilt);if(!this.tiltSeen)await new Promise(r=>setTimeout(r,350));return this.tiltSeen}
+ async askTilt(){const D=window.DeviceOrientationEvent;if(!D)return false;
+  // inside a claude.ai preview the page itself needs leave first; saying yes reloads it
+  if(this.host&&this.hostState!=='granted'){try{await this.host.request(['motion']);this.hostState=await this.host.state('motion')}catch{}}
+  try{if(D.requestPermission&&await D.requestPermission()!=='granted')return false}catch{return false}
+  removeEventListener('deviceorientation',this.onTilt);addEventListener('deviceorientation',this.onTilt);for(let i=0;i<20&&!this.tiltSeen;i++)await new Promise(r=>setTimeout(r,60));return this.tiltSeen}
  read(dt){const k=this.keys,l=k.ArrowLeft||k.KeyA,r=k.ArrowRight||k.KeyD,w=(r?1:0)-(l?1:0);this.kSteer+=cl(w-this.kSteer,-dt*(w?3.2:6),dt*(w?3.2:6));
   let s;if(this.opt.steer==='tilt'&&this.tiltSeen){let t=this.tilt*(this.opt.flip?-1:1);t=Math.sign(t)*Math.max(0,Math.abs(t)-1.2);s=t/(27/this.opt.sense)}else s=this.slide;
   s=cl(s,-1,1);s=Math.sign(s)*Math.abs(s)**1.25;if(Math.abs(this.kSteer)>.01)s=this.kSteer;
