@@ -1,0 +1,19 @@
+// Toast falls to the beat. Tap its plate as it lands. The tune is made up fresh each time.
+Snack.add({id:'toast-drum',name:'Toast Drum',wait:true,kind:'Skill',multi:true,words:'music rhythm beat tap song',ground:'#23233f',pack:['#ff5f6d','#ffe9b8'],
+ how:'Tap the plate just as the toast lands on it.',
+ art:'<g fill="#fff"><ellipse cx="26" cy="94" rx="17" ry="6"/><ellipse cx="62" cy="94" rx="17" ry="6"/><ellipse cx="98" cy="94" rx="17" ry="6"/></g><path id="t" d="M12 38q-4-14 14-14t14 14v20H12z" fill="#b5652a"/><path d="M17 38q-2-9 9-9t9 9v15H17z" fill="#ffd694"/><path d="M48 66q-4-14 14-14t14 14v20H48z" fill="#b5652a"/><path d="M53 66q-2-9 9-9t9 9v15H53z" fill="#ffd694"/><path d="M90 30v26m0-26 16-4v24" stroke="#fff" stroke-width="4" fill="none"/><circle cx="86" cy="57" r="5" fill="#fff"/><circle cx="102" cy="51" r="5" fill="#fff"/>',
+ start(a){const{W,H,rnd}=a,X=[62,W/2,W-62],hy=H-104,cols=['#ff7a86','#ffd84a','#6fd3ff'],sc=[1,1.122,1.26,1.498,1.682,2];let t=-1.8,beat=0,notes=[],hp=6,streak=0,pads=[0,0,0],gen=0,pulse=0,at=0,hits=0,deg=2,roots=[.5,.42,.375,.445];
+  const LEAD=1.7,bpm=()=>96+Math.min(56,Math.max(0,beat)*.22);let nextGen=0,genT=0;
+  // Notes are laid a bar ahead on half beats, busier as the song goes on
+  const bar=()=>{const b=60/bpm(),busy=Math.min(.62,.1+gen*.028);for(let i=0;i<8;i++){if(i%2===0?rnd()<.86:rnd()<busy){deg=Math.max(0,Math.min(5,deg+(rnd(3)|0)-1));let l=deg>>1;if(rnd()<.3)l=rnd(3)|0;notes.push({t:genT+i*b/2,l,p:sc[deg]})}}for(let i=0;i<4;i++)ticks.push({t:genT+i*b,k:i,r:roots[gen%4]});genT+=b*4;gen++},ticks=[];while(genT<4)bar();
+  const hit=l=>{pads[l]=1;const o=notes.filter(n=>n.l===l&&!n.hit&&!n.miss&&Math.abs(n.t-t)<.17).sort((p,q)=>p.t-q.t)[0];if(!o){a.sfx('tick',.4);return}o.hit=true;hits++;streak++;const e=Math.abs(o.t-t),good=e<.07,m=1+Math.min(3,streak/12|0);a.score+=(good?2:1)*m;if(streak%14===0)hp=Math.min(6,hp+1);a.sfx('good',o.p*1.0);a.burst(X[l],hy,cols[l],good?14:6);a.say(good?'Golden':'Warm',X[l],hy-46,good?'#ffe14a':'#fff')};
+  return{notes,hit,get t(){return t},get list(){return notes},down(p){hit(p.x<W/3?0:p.x<W*2/3?1:2)},key(k){const l={ArrowLeft:0,ArrowDown:1,' ':1,ArrowRight:2}[k];if(l!=null)hit(l)},
+   update(dt){t+=dt;pulse=Math.max(0,pulse-dt*3);pads=pads.map(v=>Math.max(0,v-dt*5));while(genT<t+4)bar();
+    while(ticks.length&&ticks[0].t<=t){const k=ticks.shift();beat++;pulse=1;if(k.t>=0){a.sfx(k.k%2?'hat':'kick');a.sfx('bass',k.r)}}
+    for(const n of notes)if(!n.hit&&!n.miss&&t-n.t>.17){n.miss=true;streak=0;hp--;a.sfx('hit',.6);a.shake(4);if(hp<=0){a.sfx('bad');a.end({title:'Burnt toast',sub:`${hits} slices served`});return}}
+    notes=notes.filter(n=>!n.hit&&t-n.t<.6)},
+   draw(c){c.fillStyle='#23233f';c.fillRect(-9,-9,W+18,H+18);for(let i=0;i<3;i++){c.fillStyle=cols[i];c.globalAlpha=.1+pads[i]*.18;c.fillRect(X[i]-52,-9,104,H+18);c.globalAlpha=1}
+    const step=60/bpm();for(let i=0;i<5;i++){const n=ticks[i];if(n){const y=hy-(n.t-t)/LEAD*(hy+30);c.fillStyle='#ffffff14';c.fillRect(8,y,W-16,2)}}
+    for(let i=0;i<3;i++){const y=hy+pads[i]*5;c.fillStyle='#0006';c.beginPath();c.ellipse(X[i],y+10,50,21,0,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.ellipse(X[i],y,50+pulse*2,20,0,0,7);c.fill();c.strokeStyle=cols[i];c.lineWidth=5;c.beginPath();c.ellipse(X[i],y,40,14,0,0,7);c.stroke()}
+    for(const n of notes){const y=hy-(n.t-t)/LEAD*(hy+30);if(y<-40)continue;c.save();c.translate(X[n.l],y);c.globalAlpha=n.miss?Math.max(0,1-(t-n.t)*1.800):1;const f=n.miss?'#3a2a22':'#b5652a',g=n.miss?'#5a4438':'#ffd694';for(const[z,u]of[[1,f],[.8,g]]){c.fillStyle=u;c.beginPath();c.moveTo(-24*z,20*z);c.lineTo(-24*z,-4*z);c.bezierCurveTo(-34*z,-24*z,34*z,-24*z,24*z,-4*z);c.lineTo(24*z,20*z);c.fill()}box(c,-9,-6,18,14,5,cols[n.l]);c.restore()}
+    for(let i=0;i<6;i++)box(c,W/2-81+i*27,16,22,12,6,i<hp?'#ffd84a':'#3d3d63');if(streak>11)label(c,`×${1+Math.min(3,streak/12|0)}`,W/2,52,28,'#ffe14a')}}}});

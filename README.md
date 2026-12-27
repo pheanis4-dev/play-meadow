@@ -7,3 +7,5 @@ On an iPhone, open the app's web address in Safari, tap Share, then Add to Home 
 `sw.js` saves the app for offline use. When any file changes, change the `CACHE` name in it so phones pick up the new version.
 
 The `racer` folder is a separate game, [Sunrise GT](racer/README.md), at `racer/` on the same web address.
+
+The `arcade` folder is [Snackade](arcade/README.md), a vending machine of 20 small games, at `arcade/` on the same web address. It links to both of the games above.

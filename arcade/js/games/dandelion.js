@@ -1,0 +1,27 @@
+// One breath sets off a chain: each clock throws seeds the way its arrows point, bent by the wind you choose.
+Snack.add({id:'dandelion',name:'Dandelion',kind:'Puzzle',level:true,unit:'Level',words:'chain reaction flower seeds wind relax',ground:'#2c7a3f',pack:['#7cc24a','#fff'],
+ how:'Tap a dandelion to blow it, or drag from it to add wind.',
+ art:'<path d="M60 60v50" stroke="#3b7a26" stroke-width="5"/><path d="M60 100q-20 2-26-12 20-2 26 12" fill="#3b7a26"/><g stroke="#fff" stroke-width="2.500"><path d="M60 58V30M60 58l20-20M60 58h28M60 58l20 20M60 58 40 78M60 58H32M60 58 40 38"/></g><g fill="#fff"><circle cx="60" cy="29" r="6"/><circle cx="81" cy="37" r="6"/><circle cx="89" cy="58" r="6"/><circle cx="80" cy="79" r="6"/><circle cx="40" cy="79" r="6"/><circle cx="31" cy="58" r="6"/><circle cx="39" cy="37" r="6"/><circle cx="102" cy="28" r="4"/><circle cx="108" cy="44" r="3"/></g><circle cx="60" cy="58" r="7" fill="#8a5a2a"/>',
+ start(a){const{W,H,c:_}=a,lv=a.level,R=seeded(lv*104729+17),DT=1/120,SP=165,LIFE=.72,WIND=230,HIT=17,top=86,bottom=H-34;
+  const F=[],want=Math.min(20,7+Math.ceil(lv*.7));for(let k=0;k<900&&F.length<want;k++){const x=30+R()*(W-60),y=top+R()*(bottom-top);if(F.every(f=>Math.hypot(f.x-x,f.y-y)>50))F.push({x,y,r:R()*7,n:lv<4?5:3+(R()*3|0)})}
+  const sim=()=>({pop:F.map(()=>-1),seeds:[],t:0,wx:0,wy:0}),
+   blow=(s,i)=>{s.pop[i]=s.t;const f=F[i];for(let k=0;k<f.n;k++){const q=f.r+k*Math.PI*2/f.n;s.seeds.push({x:f.x+Math.cos(q)*14,y:f.y+Math.sin(q)*14,vx:Math.cos(q)*SP,vy:Math.sin(q)*SP,t:LIFE,o:i})}},
+   step=(s,cb)=>{s.t+=DT;for(const e of s.seeds){e.vx+=s.wx*DT;e.vy+=s.wy*DT;e.x+=e.vx*DT;e.y+=e.vy*DT;e.t-=DT;for(let i=0;i<F.length;i++)if(s.pop[i]<0&&(e.x-F[i].x)**2+(e.y-F[i].y)**2<HIT*HIT){e.t=0;blow(s,i);cb?.(i);break}}if(s.seeds.some(e=>e.t<=0))s.seeds=s.seeds.filter(e=>e.t>0)};
+  const count=s=>s.pop.filter(v=>v>=0).length,wind=(s,k)=>{if(k>=0){s.wx=Math.cos(k*Math.PI/8)*WIND;s.wy=Math.sin(k*Math.PI/8)*WIND}};
+  // Try every flower with nine winds to find a goal that can really be reached
+  let best=0,answer=[0,-1];for(let i=0;i<F.length;i++)for(let k=-2;k<16;k+=2){const s=sim();wind(s,k<0?-1:k);blow(s,i);while(s.seeds.length)step(s);if(count(s)>best){best=count(s);answer=[i,k<0?-1:k]}}
+  const goal=Math.max(3,Math.min(best,Math.ceil(best*(lv<4?.7:lv<12?.85:.95))));
+  let s=sim(),tries=3,live=false,drag=null,rest=0,time=0;const tufts=Array.from({length:46},()=>[R()*W,R()*H]);
+  const pick=p=>{let b=-1,d=36;F.forEach((f,i)=>{const q=Math.hypot(f.x-p.x,f.y-p.y);if(q<d){d=q;b=i}});return b},dir=()=>{const f=F[drag.i],dx=drag.x-f.x,dy=drag.y-f.y;return Math.hypot(dx,dy)<34?-1:(Math.round(Math.atan2(dy,dx)/(Math.PI/8))+16)%16};
+  const go=(i,k)=>{s=sim();wind(s,k);live=true;rest=0;blow(s,i);tries--;a.sfx('whoosh');a.burst(F[i].x,F[i].y,'#fff',8,90)};
+  return{answer,go,down(p){if(live)return;const i=pick(p);if(i>=0){drag={i,x:p.x,y:p.y};a.sfx('tap')}},move(p){if(drag){drag.x=p.x;drag.y=p.y}},cancel(){drag=null},up(){if(!drag)return;const k=dir(),i=drag.i;drag=null;go(i,k)},
+   update(dt){time+=dt;if(!live)return;if(s.seeds.length)step(s,i=>{a.sfx('pop',.7+count(s)*.05);a.burst(F[i].x,F[i].y,'#fff',7,90)});else if((rest+=dt)>.5){const n=count(s);live=false;
+     if(n>=goal){a.score=lv;a.level=lv+1;a.sfx('win');a.end({title:n===F.length?'Every last one':'Lovely puff',sub:`${n} blown, ${goal} needed`,again:'Next level',delay:.4})}
+     else if(tries)a.say(`${n} of ${goal}. Try again`,W/2,H/2),s=sim(),a.sfx('drop');else{a.sfx('bad');a.end({title:'Out of breath',sub:`${n} blown, ${goal} needed`,again:'Try again',record:false,delay:.3})}}},
+   draw(c){c.fillStyle='#4a9e3f';c.fillRect(-9,-9,W+18,H+18);c.strokeStyle='#3b8a35';c.lineWidth=3;c.lineCap='round';for(const[x,y]of tufts){c.beginPath();c.moveTo(x-5,y-7);c.lineTo(x,y);c.lineTo(x+4,y-8);c.stroke()}
+    c.fillStyle='#2c7a3f';c.fillRect(-9,-9,W+18,61);label(c,`${count(s)} of ${goal}`,W/2-64,26,24,'#fff');for(let i=0;i<3;i++){c.globalAlpha=i<tries?1:.25;const x=W/2+52+i*32;dot(c,x,24,9,'#fff');dot(c,x+8,27,6,'#fff');dot(c,x-8,28,5,'#fff')}c.globalAlpha=1;
+    const k=drag?dir():-1;
+    F.forEach((f,i)=>{const gone=s.pop[i]>=0,on=drag?.i===i,sw=Math.sin(time*2+f.x)*1.500;c.save();c.translate(f.x,f.y);if(gone){dot(c,0,0,6,'#7a5226');c.restore();return}dot(c,3,6,16,'#2c7a3f88');
+     c.fillStyle=on?'#fff':'#ffffffb8';dot(c,sw*.3,0,14*(on?1.15:1),c.fillStyle);c.strokeStyle='#fff';c.lineWidth=2.500;for(let j=0;j<f.n;j++){const q=f.r+j*Math.PI*2/f.n,x=Math.cos(q),y=Math.sin(q);c.beginPath();c.moveTo(x*8,y*8);c.lineTo(x*21,y*21);c.stroke();c.fillStyle='#fff';c.beginPath();c.moveTo(x*27,y*27);c.lineTo(x*19-y*5,y*19+x*5);c.lineTo(x*19+y*5,y*19-x*5);c.fill()}dot(c,0,0,5,'#7a5226');c.restore()});
+    if(drag){const f=F[drag.i];c.strokeStyle='#ffe14a';c.lineWidth=3;c.setLineDash([5,7]);const wx=k<0?0:Math.cos(k*Math.PI/8)*WIND,wy=k<0?0:Math.sin(k*Math.PI/8)*WIND;for(let j=0;j<f.n;j++){const q=f.r+j*Math.PI*2/f.n;c.beginPath();for(let t=.1;t<=LIFE;t+=.06)c.lineTo(f.x+Math.cos(q)*(14+SP*t)+wx*t*t/2,f.y+Math.sin(q)*(14+SP*t)+wy*t*t/2);c.stroke()}c.setLineDash([]);if(k>=0){c.save();c.translate(f.x,f.y);c.rotate(k*Math.PI/8);c.lineWidth=6;c.beginPath();c.moveTo(34,0);c.lineTo(70,0);c.moveTo(58,-11);c.lineTo(70,0);c.lineTo(58,11);c.stroke();c.restore()}}
+    c.lineWidth=1.500;for(const e of s.seeds){const q=Math.atan2(e.vy,e.vx);c.strokeStyle='#fff';c.beginPath();c.moveTo(e.x,e.y);c.lineTo(e.x-Math.cos(q)*9,e.y-Math.sin(q)*9);c.stroke();dot(c,e.x,e.y,4,'#fff')}}}}});
