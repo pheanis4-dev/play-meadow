@@ -116,7 +116,7 @@ export class Model{
  update(P,dt){this.t+=dt;const d=P.def,A=P.ail/d.roll,E=clamp((P.elev-P.trim)/(d.stall*.9),-1,1),q=new T.Quaternion;for(const s of this.surf){let a=0;if(s.kind==='ail')a=-A*.36*s.side;else if(s.kind==='elev')a=-E*.42;else if(s.kind==='stab')a=-E*.32-A*.12*s.side;else if(s.kind==='rud')a=-P.rud*.42;else if(s.kind==='flap')a=(d.flap.length>1?P.flapPos/(d.flap.length-1):0)*.62;s.o.quaternion.setFromAxisAngle(s.ax,s.kind==='rud'?-a:a)}
   if(!d.fixed)for(const g of this.gears){g.g.quaternion.setFromAxisAngle(g.ax,(1-smooth(0,1,P.gearPos))*g.ang);g.g.visible=P.gearPos>.04}
   const gs=P.ground?Math.hypot(P.v.x,P.v.z):0;for(const w of this.wheels)w.g.rotation.x-=gs/w.r*dt;
-  for(const p of this.props){const r=P.rpm*(P.failed?0:1),turn=(P.failed?P.speed*.12:9+r*150);p.spin+=turn*dt;p.blades.rotation.z=p.spin;const blur=smooth(12,45,turn);p.disc.material.opacity=blur*.6;p.blades.visible=blur<.96}
+  for(const p of this.props){const r=P.rpm*(P.failed?0:1),turn=(P.failed?P.speed*.12+(P.crank||0)*12:9+r*150);p.spin+=turn*dt;p.blades.rotation.z=p.spin;const blur=smooth(12,45,turn);p.disc.material.opacity=blur*.6;p.blades.visible=blur<.96}
   if(this.fans)for(const f of this.fans)f.rotation.z+=(2+P.rpm*40)*dt;if(this.brakes)for(const b of this.brakes)b.position.y=.42+.16*P.flapPos/2;
   if(this.flame){const b=smooth(.9,.96,P.rpm);this.flame.visible=b>.01;this.flame.scale.set(1,1,lerp(1,5.5,b)*(1+Math.sin(this.t*70)*.05));this.flame.material.uniforms.p.value=b;this.flame.material.uniforms.t.value=this.t;this.hot.material.color.setRGB(.1+P.rpm*.35+b*1.2,.05+P.rpm*.1+b*.55,.04+b*.2)}
   if(this.blink)for(const b of this.blink)b.visible=this.t%1.1<.12;

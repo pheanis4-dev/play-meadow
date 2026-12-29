@@ -16,14 +16,15 @@ export class Sound{
  mute(m){this.on=!m;if(this.x)this.set(this.out.gain,m?0:.7)}
  quiet(){if(this.x)for(const k of['eng','prop','jet','whine','wind','roll','horn'])this.set(this[k].g.gain,0,.1)}
  update(P,{inside,dist=0}){if(!this.x)return;const d=P.def,r=P.failed?0:P.rpm,far=1/(1+dist/90),big=d.mass>2000,v=P.speed;const prop=d.engine==='prop',jet=d.engine==='jet';
-  this.set(this.eng.g.gain,prop&&!P.failed?(.2+r*.36)*far*(inside?.75:1):0);this.set(this.eng.s.playbackRate,(big?.62:.5)+r*(big?1.05:.8));this.set(this.eng.f.frequency,(inside?320:480)+r*(big?2600:1500));this.set(this.prop.g.gain,prop?r*.13*far:0);this.set(this.prop.f.frequency,160+r*220);
-  const ab=d.burner?smooth(.9,.96,r):0;this.set(this.jet.g.gain,jet&&!P.failed?(.08+r*.3+ab*.55)*far*(inside?.5:1):0);this.set(this.jet.f.frequency,220+r*900+ab*500);this.set(this.whine.g.gain,jet&&!P.failed?.035*(.4+r)*far*(1-ab*.6):0);this.set(this.whine.s.frequency,900+r*2100);this.set(this.whine.f.frequency,1300+r*2300);
+  this.set(this.eng.g.gain,prop&&(!P.failed||P.crank)?(P.crank?.16:.2+r*.36)*far*(inside?.75:1):0);this.set(this.eng.s.playbackRate,P.crank?.3:(big?.62:.5)+r*(big?1.05:.8));this.set(this.eng.f.frequency,(inside?320:480)+r*(big?2600:1500));this.set(this.prop.g.gain,prop?r*.13*far:0);this.set(this.prop.f.frequency,160+r*220);
+  const ab=d.burner?smooth(.9,.96,r):0;this.set(this.jet.g.gain,jet&&!P.failed?(.08+r*.3+ab*.55)*far*(inside?.5:1):0);this.set(this.jet.f.frequency,220+r*900+ab*500);this.set(this.whine.g.gain,jet&&(!P.failed||P.crank)?.035*(.4+r)*far*(1-ab*.6):0);this.set(this.whine.s.frequency,900+r*2100);this.set(this.whine.f.frequency,1300+r*2300);
   this.set(this.wind.g.gain,clamp((v/90)**1.6*.16,0,.34)*(inside?1:.7)*(d.engine==='none'?2.2:1));this.set(this.wind.f.frequency,260+v*6);this.set(this.roll.g.gain,P.ground?clamp(Math.hypot(P.v.x,P.v.z)/35,0,1)*.7:0);this.set(this.horn.g.gain,P.stalled>.12&&!P.ground&&!P.dead?.07:0,.02)}
  tone(f,len=.2,v=.2,type='triangle',at=0){if(!this.x)return;const x=this.x,o=x.createOscillator(),g=x.createGain(),t=x.currentTime+at;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g);g.connect(this.out);o.start(t);o.stop(t+len)}
  hit(v,f=300,len=.4){if(!this.x)return;const x=this.x,s=x.createBufferSource(),q=x.createBiquadFilter(),g=x.createGain(),t=x.currentTime;s.buffer=this.noise;q.type='lowpass';q.frequency.setValueAtTime(f,t);q.frequency.exponentialRampToValueAtTime(60,t+len);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+len);s.connect(q);q.connect(g);g.connect(this.out);s.start(t,Math.random());s.stop(t+len)}
  ring(i=0){const b=523*2**([0,2,4,7,9,12,14,16][i%8]/12);this.tone(b,.5,.2);this.tone(b*1.5,.6,.12,'sine',.05)}
  miss(){this.tone(220,.25,.16,'square');this.tone(165,.35,.16,'square',.14)}
  win(){[523,659,784,1047].forEach((f,i)=>this.tone(f,.6,.17,'triangle',i*.13))}
+ disc(){for(let i=0;i<3;i++){this.tone(880,.12,.13,'square',i*.26);this.tone(660,.12,.13,'square',i*.26+.13)}}
  click(){this.hit(.25,900,.07)}
  crash(){this.hit(1.2,1400,1.6);this.hit(1,260,2.2)}
 }

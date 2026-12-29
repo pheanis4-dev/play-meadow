@@ -4,9 +4,10 @@ export const turnTo=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 // stick position that gives this load factor with flight help on
 export function stickFor(P,n){const d=P.def,V=P.speed,m=d.mass*9.81,q=.6*V*V*d.S,cb=Math.cos(P.bank),over=Math.abs(P.bank)>1.35,base=Math.cos(P.pitch)*(over?cb:1/Math.max(cb,.35)),fl=P.lerpT(d.flap,P.flapPos),top=Math.min(d.gMax,(d.CL0+fl+d.CLa*d.stall*.88)*q/m),bot=d.gMin*.8,k=d.gMax>5?.85:1;
  return n>base?clamp((n-base)/Math.max(top-base,.1)/k,0,1)**(1/1.4):-(clamp((base-n)/(base-bot),0,1)**(1/1.4))}
-const flight=P=>Math.atan2(P.v.y,Math.hypot(P.v.x,P.v.z)),rollTo=(P,bank)=>{const r=clamp((bank-P.bank)*2.2/P.def.pmax+P.w[2]*.15,-1,1);return Math.abs(r)<.052?.052*Math.sign(r):r};
+const flight=P=>Math.atan2(P.v.y,Math.hypot(P.v.x,P.v.z));
+export const rollTo=(P,bank)=>{const r=clamp((bank-P.bank)*2.2/P.def.pmax+P.w[2]*.15,-1,1);return Math.abs(r)<.052?.052*Math.sign(r):r};
 // bend the path towards a climb angle
-const pathTo=(P,want,k=1)=>stickFor(P,Math.cos(P.pitch)/Math.max(Math.cos(P.bank),.35)+(want-flight(P))*P.speed*.1*(P.def.gMax<3?.6:1.3)*k);
+export const pathTo=(P,want,k=1)=>stickFor(P,Math.cos(P.pitch)/Math.max(Math.cos(P.bank),.35)+(want-flight(P))*P.speed*.1*(P.def.gMax<3?.6:1.3)*k);
 // point the flight path at a target; uses the same stick a player has, with flight help on
 export function steer(P,tx,ty,tz,{speed,maxBank=1.05,g=1}={}){const p=P.p,dx=tx-p.x,dy=ty-p.y,dz=tz-p.z,flat=Math.hypot(dx,dz),V=Math.max(P.speed,10);
  const off=turnTo(Math.atan2(dx,-dz),Math.atan2(P.v.x,-P.v.z)),bank=clamp(off*clamp(V/28,1.4,4)*g,-maxBank,maxBank),want=clamp(Math.atan2(dy,flat),-.45,.45);
