@@ -2,7 +2,7 @@
 import {clamp} from './terrain.js';
 export class Controls{
  constructor(els,opt,act){Object.assign(this,{els,opt,act,k:{},roll:0,pitch:0,yaw:0,tx:0,ty:0,ped:0,brk:false,touch:false,on:false,pads:{}});
-  const once={KeyF:'flapDown',KeyV:'flapUp',KeyG:'gear',KeyC:'camera',KeyP:'pause',Escape:'pause',KeyR:'restart',KeyH:'help',KeyX:'smoke',KeyM:'mute',BracketLeft:'trimDown',BracketRight:'trimUp'};
+  const once={KeyF:'flapDown',KeyV:'flapUp',KeyG:'gear',KeyC:'camera',KeyP:'pause',Escape:'pause',KeyR:'restart',KeyH:'assist',Slash:'help',KeyI:'lean',KeyL:'lamps',KeyX:'smoke',KeyM:'mute',BracketLeft:'trimDown',BracketRight:'trimUp'};
   addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if(this.on&&/^(Arrow|Space)/.test(e.code))e.preventDefault();if(!this.k[e.code]&&once[e.code])act(once[e.code]);this.k[e.code]=1});
   addEventListener('keyup',e=>{this.k[e.code]=0});addEventListener('blur',()=>{this.k={}});
   // thumb stick: centred wherever the thumb lands inside the pad

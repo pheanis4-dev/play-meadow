@@ -19,18 +19,21 @@ A 3D flight simulator that runs in a web browser: six planes, four places to fly
 | Landing gear | G |
 | Brakes, or air brakes on jets | B or Space |
 | Camera | C |
+| Lean in to the instruments, panel lights | I, L |
 | Smoke | X |
 | Flight help on / off | H |
 | Pause, restart, mute | P, R, M |
 
 A gamepad works, and phones and tablets get an on-screen stick and power lever.
 
+In the cockpit, click or tap the gear lever, flap lever and switches to work them, or the panel itself to lean in. Drag to look round.
+
 Flight help is on by default: it holds the bank you set, coordinates turns and guards against the stall. Off gives the raw controls.
 
 ## Files
 
 - `js/planes.js`, `terrain.js`, `physics.js`, `missions.js`, `autopilot.js`: the planes, the land, the flight model, the challenges, and the autopilot used by the tests. No graphics.
-- `js/world.js`, `sky.js`, `hangar.js`, `effects.js`, `sound.js`, `controls.js`, `main.js`: scenery, sky, plane models and cockpit, rings and smoke, audio, input and the game loop.
+- `js/world.js`, `sky.js`, `hangar.js`, `cockpit.js`, `effects.js`, `sound.js`, `controls.js`, `main.js`: scenery, sky, plane models and cockpit, rings and smoke, audio, input and the game loop.
 - A plane is one entry in `planes.js` (weight, wing, lift, drag, engine). Medal times are in `missions.js`.
 - When any file changes, change `CACHE` in `sw.js` so devices pick up the new version.
 
