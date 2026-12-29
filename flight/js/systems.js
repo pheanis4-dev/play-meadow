@@ -15,7 +15,7 @@ export class Systems{
  get best(){return clamp(this.P.rho(this.P.p.y)/1.225*.92+.02,.3,.95)}
  why(){if(this.broken)return'The engine has failed';if(this.fuel<=0)return'Out of fuel';if(!this.fuelOn)return'No fuel: turn the fuel on';if(this.hasMix&&this.mix<.15)return'Mixture is cut off: push it to rich';return''}
  start(){if(this.run||this.kind==='none')return;if(!this.bat){this.say('Nothing happens: the battery is off');return}this.mags=true;if(!this.crank)this.crank=.001}
- stop(t){if(this.run){this.run=false;this.say(t)}}
+ stop(t){if(this.run){this.run=false;this.sync();this.say(t)}}
  // everything needed to get going, for one key
  autoStart(){if(this.kind==='none'){this.bat=true;return}if(this.run){this.mags=this.fuelOn=false;this.stop('Engine shut down');return}this.bat=this.fuelOn=true;this.mix=1;if(this.P.ground)this.P.throttle=Math.min(this.P.throttle,.1);this.start()}
  do(a){const P=this.P;if(a==='bat'){this.bat=!this.bat;if(!this.bat)this.ap.on=false}else if(a==='fuel')this.fuelOn=!this.fuelOn;else if(a==='start'){if(this.run&&this.kind==='piston'){this.mags=false;this.stop('Engine shut down')}else if(!this.run)this.start()}else if(a==='mags'){this.mags=!this.mags;if(!this.mags)this.stop('Magnetos off')}else if(a==='rich')this.mix=1;else if(a==='park'){P.park=!P.park;this.say(P.park?'Parking brake set':'Parking brake off')}else if(a==='auto')this.autoStart();else if(a==='ap')this.setAP(!this.ap.on);else if(a==='app'){if(!this.hasILS)return;this.ap.app=!this.ap.app;this.ap.caught=false;this.say(this.ap.app?'Approach mode: follows the landing beam':'Approach mode off')}}
