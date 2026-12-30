@@ -83,3 +83,41 @@ export const companyNews = s => cached('company-news', { symbol: s, from: day(7)
 export const profile = s => cached('stock/profile2', { symbol: s }, 1440);
 export const metrics = s => cached('stock/metric', { symbol: s, metric: 'all' }, 240);
 export const search = q => cached('search', { q, exchange: 'US' }, 60).then(r => (r.result || []).filter(x => /^[A-Z][A-Z0-9.]*$/.test(x.symbol)).slice(0, 8));
+export const peers = s => cached('stock/peers', { symbol: s }, 1440).then(r => (Array.isArray(r) ? r : []).filter(x => x !== s && /^[A-Z]{1,5}$/.test(x)).slice(0, 5));
+export const earnings = s => cached('stock/earnings', { symbol: s }, 720).then(r => (Array.isArray(r) ? r : []).filter(e => typeof e.actual === 'number').slice(0, 4).reverse());
+
+// Price history and volume from Twelve Data, whose free plan allows 8 requests a minute and 800 a day.
+async function series(params, key = db.histKey) {
+  let r;
+  try { r = await fetch(`https://api.twelvedata.com/time_series?${new URLSearchParams({ ...params, apikey: key })}`, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }).then(x => x.json()); }
+  catch { throw new Error('offline'); }
+  if (r.status !== 'ok') throw new Error({ 401: 'key', 429: 'busy' }[r.code] || 'none');
+  return r.values.map(b => ({ k: b.datetime, c: +b.close, h: +b.high, l: +b.low, v: +b.volume || 0 })).reverse();
+}
+const kept = new Map();
+function hold(k, minutes, job) {
+  const m = kept.get(k);
+  if (m && Date.now() - m.t < minutes * 60000) return m.p;
+  const p = job(); kept.set(k, { t: Date.now(), p }); p.catch(() => kept.delete(k));
+  return p;
+}
+export const daily = s => hold('d' + s, 30, () => series({ symbol: s, interval: '1day', outputsize: 5000 }));
+let noExtended = false; // some plans refuse bars from before and after regular hours
+export const fiveMin = s => hold('m' + s, 5, async () => {
+  const q = { symbol: s, interval: '5min', outputsize: 900 };
+  if (!noExtended) try { return await series({ ...q, prepost: 'true' }); } catch (e) { if (e.message !== 'none') throw e; noExtended = true; }
+  return series({ ...q, outputsize: 400 });
+});
+export async function tryHistoryKey(key) {
+  try { await series({ symbol: 'AAPL', interval: '1day', outputsize: 1 }, key); kept.clear(); db.histKey = key; return null; } catch (e) { return e.message; }
+}
+
+// Trades as they happen, used for the price outside regular hours.
+let sock = null;
+export function stream(symbol, fn) {
+  sock?.close(); sock = null;
+  if (!symbol || !db.apiKey) return;
+  const w = sock = new WebSocket(`wss://ws.finnhub.io?token=${encodeURIComponent(db.apiKey)}`);
+  w.onopen = () => (w === sock ? w.send(JSON.stringify({ type: 'subscribe', symbol })) : w.close());
+  w.onmessage = e => { if (w !== sock) return; try { const m = JSON.parse(e.data), t = m.type === 'trade' && m.data?.filter(x => x.s === symbol).at(-1); if (t?.p > 0) fn(t.p); } catch { /* skip an unreadable message */ } };
+}

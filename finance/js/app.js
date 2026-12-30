@@ -2,6 +2,7 @@ import { db, save, BROKERS, brokerName, backup, restore, wipe } from './store.js
 import { readHoldings, toNumber, toSymbol, merge } from './importer.js';
 import { summarize } from './portfolio.js';
 import * as mk from './market.js';
+import { returns, range, avgVolume, intraday, back } from './stats.js';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -110,30 +111,115 @@ live.holdings = () => {
   <td class="${tone(r.day)}">${r.live ? pct(r.dp) : '–'}<small class="${tone(r.day)}">${r.live ? signed(r.day) : ''}</small></td><td class="${tone(r.gain ?? 0)}">${r.gainPct === null ? '–' : pct(r.gainPct)}<small class="${tone(r.gain ?? 0)}">${r.gain === null ? '' : signed(r.gain)}</small></td><td>${usd(r.value)}<small>${r.weight.toFixed(1)}%</small></td></tr>`).join('')}</tbody></table>`;
 };
 let plot = null;
+// pts: {v, lab, t?, note?}. Days are spaced by date when t is given, otherwise evenly so nights leave no gap.
+function lineChart(where, pts, H, name) {
+  const W = Math.max(280, $(`[data-live=${where}]`)?.clientWidth || 360), R = 16, T = 16, B = 28;
+  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
+  const span = hi - lo || Math.abs(hi) * 0.02 || 1, raw = span / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(m => m * mag >= raw * 0.999) * mag;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi += step;
+  const lab = v => (hi < 10000 ? usd(v, step < 1 ? 2 : 0) : '$' + (v / 1000).toLocaleString('en-US', { maximumFractionDigits: step < 1000 ? 1 : 0 }) + 'K');
+  const L = 16 + 7.2 * Math.max(lab(hi).length, lab(lo).length), n = pts.length - 1;
+  const x = (p, i) => L + (p.t ? (p.t - pts[0].t) / (pts[n].t - pts[0].t) : i / n) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ticks = []; for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
+  plot = pts.map((p, i) => ({ ...p, x: x(p, i), y: y(p.v) }));
+  const line = plot.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(''), end = plot[n];
+  return `<svg class="plot" viewBox="0 0 ${W} ${H}" height="${H}" data-b="${H - B}" tabindex="0" role="img" aria-label="${esc(name)}. Use the arrow keys to read each point.">
+  ${ticks.map(v => `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${lab(v)}</text>`).join('')}
+  <path d="${line}L${end.x} ${H - B}L${plot[0].x} ${H - B}Z" fill="var(--act)" opacity=".1"/><path d="${line}" fill="none" stroke="var(--act)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="${L}" y="${H - 8}">${esc(pts[0].lab)}</text><text x="${W - R}" y="${H - 8}" text-anchor="end">${esc(end.lab)}</text><path id="cross" d="" stroke="var(--base)"/><circle id="spot" cx="${end.x}" cy="${end.y}" r="4.5" fill="var(--act)" stroke="var(--card)" stroke-width="2"/></svg>`;
+}
 live.history = () => {
   const pts = Object.entries(db.history).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ k, t: Date.parse(k + 'T12:00'), v: only() ? v[only()] : BROKERS.reduce((s, b) => s + v[b.id], 0) }));
   if (pts.length < 2) { plot = null; return '<p class="empty">Your value is saved each day you open the app. The chart starts on the second day.</p>'; }
-  const W = Math.max(280, ($('[data-live=history]')?.clientWidth || 360)), H = 210, L = 58, R = 16, T = 16, B = 28;
-  let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
-  const span = hi - lo || hi * 0.02 || 1, raw = span / 3, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].find(m => m * mag >= raw) * mag;
-  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi += step;
-  const x = t => L + (t - pts[0].t) / (pts.at(-1).t - pts[0].t) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  const ticks = []; for (let v = lo; v <= hi + step / 2; v += step) ticks.push(v);
-  const lab = v => (hi < 10000 ? usd(v, 0) : '$' + (v / 1000).toLocaleString('en-US', { maximumFractionDigits: step < 1000 ? 1 : 0 }) + 'K');
-  plot = pts.map(p => ({ ...p, x: x(p.t), y: y(p.v) }));
-  const line = plot.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(''), end = plot.at(-1);
-  return `<svg class="plot" viewBox="0 0 ${W} ${H}" height="${H}" tabindex="0" role="img" aria-label="Portfolio value from ${dayName(pts[0].k)} to ${dayName(end.k)}. Use the arrow keys to read each day.">
-  ${ticks.map(v => `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${lab(v)}</text>`).join('')}
-  <path d="${line}L${end.x} ${H - B}L${plot[0].x} ${H - B}Z" fill="var(--act)" opacity=".1"/><path d="${line}" fill="none" stroke="var(--act)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-  <text x="${L}" y="${H - 8}">${dayName(pts[0].k)}</text><text x="${W - R}" y="${H - 8}" text-anchor="end">${dayName(end.k)}</text><path id="cross" d="" stroke="var(--base)"/><circle id="spot" cx="${end.x}" cy="${end.y}" r="4.5" fill="var(--act)" stroke="var(--card)" stroke-width="2"/></svg>
+  return `${lineChart('history', pts.map(p => ({ v: p.v, t: p.t, lab: dayName(p.k) })), 210, `Portfolio value from ${dayName(pts[0].k)} to ${dayName(pts.at(-1).k)}`)}
   <details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th>Value</th></tr></thead><tbody>${[...pts].reverse().map(p => `<tr><td>${dayName(p.k)}</td><td>${usd(p.v)}</td></tr>`).join('')}</tbody></table></div></details>`;
 };
 live.stock = () => {
   const s = route.arg, q = Q[s];
   if (!q) return `<p class="hero">–</p>`;
   if (!(q.c > 0)) return '<p class="dim">No price was found for this symbol on the free plan.</p>';
-  return `<p class="hero">${usd(q.c)}</p><p style="font-size:18px;font-weight:650" class="${tone(q.d)}">${arrow(q.d)}${signed(q.d)} (${pct(q.dp)}) today</p>`;
+  const ext = !mk.state.open && (D.trade || (D.ext && D.ext.price)), d = ext ? ext - q.c : 0;
+  const main = `<p class="hero">${usd(q.c)}</p><p style="font-size:18px;font-weight:650" class="${tone(q.d)}">${arrow(q.d)}${signed(q.d)} (${pct(q.dp)}) today</p>`;
+  return ext ? `<div class="ext"><p class="tag">${mk.state.session === 'pre-market' ? 'Before the open' : 'After hours'}</p><p class="hero">${usd(ext)}</p><p class="${tone(d)}" style="font-weight:650">${arrow(d)}${signed(d)} (${pct(d / q.c * 100)})</p></div><p class="tag">${mk.state.session === 'pre-market' ? 'Last close' : 'At the close'}</p>${main}` : main;
 };
+// Facts for the open stock. Each part fills in as its source answers.
+let D = {}, span = '1D';
+const RANGES = ['1D', '5D', '1M', '6M', '1Y', '5Y', 'All'];
+const big = (v, cur = 'USD') => { const a = Math.abs(v), [n, u] = a >= 1e12 ? [1e12, 'T'] : a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : [1, '']; return (v < 0 ? '−' : '') + (cur === 'USD' ? '$' : cur ? cur + ' ' : '') + (u ? (a / n).toFixed(2) + u : Math.round(a).toLocaleString('en-US')); };
+const val = (v, f) => (typeof v === 'number' && isFinite(v) ? f(v) : '–');
+const list = rows => `<div class="card list num">${rows.map(([n, v]) => `<div><span>${n}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+const day = k => dayName(k.slice(0, 10));
+const needHistory = what => `<div class="card pad"><p>${what} need a second free key, from Twelve Data.</p><a class="btn alt" style="margin-top:12px" href="#/settings">Add the history key</a></div>`;
+const failed = { key: 'Twelve Data did not accept your history key. Check it in Settings.', busy: 'The free limit of 8 history requests a minute was reached. Open this page again in a minute.', offline: 'Could not load the history. Check your connection.', none: 'There is no price history for this symbol on the free plan.' };
+live.chart = () => {
+  plot = null;
+  const intra = span === '1D' || span === '5D', src = intra ? D.intra : D.bars, bad = intra ? D.intraBad : D.barsBad;
+  const tabs = `<div class="tabs" role="group" aria-label="Period">${RANGES.map(r => `<button data-act="span" data-k="${r}" aria-pressed="${span === r}">${r}</button>`).join('')}</div>`;
+  let b = !src ? null : intra ? (span === '1D' ? src.day : src.week) : src;
+  if (!b) return `${tabs}<p class="empty" style="min-height:260px">${bad ? failed[bad] : 'Loading the chart'}</p>`;
+  if (!intra && span !== 'All') { const from = back(b.at(-1).k, { '1M': { m: 1 }, '6M': { m: 6 }, '1Y': { y: 1 }, '5Y': { y: 5 } }[span]); b = b.filter(x => x.k >= from); }
+  if (b.length < 2) return `${tabs}<p class="empty">Not enough prices for this period yet.</p>`;
+  const every = Math.ceil(b.length / 400), move = (b.at(-1).c / b[0].c - 1) * 100, clock = k => new Date(k.replace(' ', 'T')).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const pts = b.filter((_, i) => i % every === 0 || i === b.length - 1).map(x => ({ v: x.c, lab: span === '1D' ? clock(x.k) : day(x.k) + (intra ? ', ' + clock(x.k) : ''), t: intra ? 0 : Date.parse(x.k), note: `, volume ${x.v.toLocaleString('en-US')}` }));
+  const ends = pts.map((p, i) => (span === '5D' && (!i || i === pts.length - 1) ? { ...p, lab: day(b[i ? b.length - 1 : 0].k) } : p));
+  return `${tabs}<p class="small" style="padding:4px 16px 8px"><b class="${tone(move)}">${arrow(move)}${pct(move)}</b> <span class="dim">over this chart</span></p>${lineChart('chart', ends, 260, `${route.arg} price, ${span}`)}`;
+};
+live.stats = () => {
+  const q = Q[route.arg]?.c > 0 ? Q[route.arg] : {}, m = D.m || {}, p = D.p || {}, b = D.bars, whole = v => Math.round(v).toLocaleString('en-US');
+  const rows = [['Volume', val(b?.at(-1).v, whole)], ['Open', val(q.o, usd2)], ['Previous close', val(q.pc, usd2)], ['Day high', val(q.h, usd2)], ['Day low', val(q.l, usd2)],
+    ['10-day average volume', b ? big(avgVolume(b, 10), '') : val(m['10DayAverageTradingVolume'], v => big(v * 1e6, ''))], ['Market cap', val(p.marketCapitalization ?? m.marketCapitalization, v => big(v * 1e6, p.currency))], ['Shares outstanding', val(p.shareOutstanding, v => big(v * 1e6, ''))], ['Dividend per share, yearly', val(m.dividendPerShareTTM ?? m.dividendPerShareAnnual ?? (m.epsTTM !== undefined ? 0 : null), usd2)]];
+  if (!mk.state.open && D.ext?.volume) rows.unshift(['Extended hours volume', whole(D.ext.volume)]);
+  return `<h2 style="margin-bottom:10px">Key stats</h2>${list(rows)}${db.histKey ? '' : '<p class="small dim" style="margin-top:8px">Volume needs the free <a href="#/settings">history key</a>.</p>'}`;
+};
+live.ratios = () => {
+  const m = D.m, p = D.p || {}, n = (p.shareOutstanding || NaN) * 1e6, c = Q[route.arg]?.c, share = v => pct(v).replace('+', '');
+  if (!m || !['epsTTM', 'revenuePerShareTTM', 'netProfitMarginTTM'].some(k => typeof m[k] === 'number')) return '';
+  return `<h2 style="margin-bottom:10px">Ratios and profit</h2>${list([['Earnings per share', val(m.epsTTM, usd2)], ['Price to earnings', val(m.peTTM ?? (m.epsTTM && c ? c / m.epsTTM : null), v => v.toFixed(2).replace('-', '−'))], ['EBITDA', val(m.ebitdPerShareTTM * n, v => big(v, p.currency))], ['Revenue', val(m.revenuePerShareTTM * n, v => big(v, p.currency))], ['Gross profit margin', val(m.grossMarginTTM, share)], ['Net profit margin', val(m.netProfitMarginTTM, share)]])}<p class="small dim" style="margin-top:8px">All for the last 12 months. EBITDA and revenue are worked out from per-share figures.</p>`;
+};
+live.returns = () => {
+  const m = D.m || {}, c = Q[route.arg]?.c || D.bars?.at(-1).c, r = D.bars && returns(D.bars, c), row = (n, x, alt) => { const v = x ? x.pct : alt; return `<div><span>${n}${x?.since ? `<small>since its first close, ${day(x.since)}</small>` : ''}</span><b class="${tone(v ?? 0)}">${val(v, pct)}</b></div>`; };
+  const old = typeof m['52WeekHigh'] === 'number' && typeof m['52WeekLow'] === 'number' ? { hi: m['52WeekHigh'], lo: m['52WeekLow'], hiDay: m['52WeekHighDate'], loDay: m['52WeekLowDate'] } : null;
+  const bar = (n, x) => (x ? `<div class="span num"><b>${n} range</b><div class="bar2"><i style="left:${Math.max(0, Math.min(100, (c - x.lo) / (x.hi - x.lo || 1) * 100))}%"></i></div><div class="ends"><div>${usd(x.lo)}<small>Low${x.loDay ? ', ' + day(x.loDay) : ''}</small></div><div>${usd(x.hi)}<small>High${x.hiDay ? ', ' + day(x.hiDay) : ''}</small></div></div></div>` : '');
+  const y = n => (D.bars ? range(D.bars, n) : null), spans = bar('52-week', y(1) || old) + bar('5-year', y(5)) + bar('10-year', y(10));
+  return `<h2 style="margin-bottom:10px">Returns</h2><div class="card list num">${row('5 days', r?.d5, m['5DayPriceReturnDaily'])}${row('1 month', r?.m1)}${row('Year to date', r?.ytd, m.yearToDatePriceReturnDaily)}</div>${spans ? `<div class="card" style="margin-top:12px">${spans}</div>` : ''}${D.barsBad ? `<p class="small dim" style="margin-top:8px">${failed[D.barsBad]}</p>` : ''}${db.histKey ? '' : `<div style="margin-top:12px">${needHistory('The 1-month return and the 5 and 10-year ranges')}</div>`}`;
+};
+live.earnings = () => {
+  const e = D.earn;
+  if (!e?.length) return '';
+  const W = 360, T = 30, P = 150, all = e.flatMap(x => [x.actual, x.estimate ?? x.actual]), hi = Math.max(0, ...all), lo = Math.min(0, ...all), y = v => T + (hi - v) / (hi - lo || 1) * P, w = W / e.length;
+  const money = v => (typeof v === 'number' ? usd(v) : '–'), name = x => `Q${x.quarter} ${x.year}`;
+  return `<h2 style="margin-bottom:10px">Earnings per share</h2><div class="card"><div class="key"><span><i></i>Reported</span><span><i class="o"></i>Expected</span></div>
+  <svg viewBox="0 0 ${W} ${T + P + 56}" style="display:block;width:100%;max-width:460px;margin:auto" role="img" aria-label="Earnings per share for the last ${e.length} quarters. The table below has the numbers.">${e.map((x, i) => { const cx = w * (i + .5), a = y(0), b = y(x.actual), h = Math.max(1.5, Math.abs(b - a)), up = x.actual >= 0, k = Math.min(4, h), low = Math.max(b, a, y(x.estimate ?? x.actual));
+    return `<g data-tip="${esc(money(x.actual))}|${esc(name(x))}, expected ${esc(money(x.estimate))}"><rect x="${cx - w / 2}" y="0" width="${w}" height="${T + P + 30}" fill="transparent"/><path d="${up ? `M${cx - 12} ${a}V${a - h + k}q0 ${-k} ${k} ${-k}h${24 - 2 * k}q${k} 0 ${k} ${k}V${a}Z` : `M${cx - 12} ${a}V${a + h - k}q0 ${k} ${k} ${k}h${24 - 2 * k}q${k} 0 ${k} ${-k}V${a}Z`}" fill="var(--act)"/>${typeof x.estimate === 'number' ? `<circle cx="${cx}" cy="${y(x.estimate)}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>` : ''}<text x="${cx}" y="${up ? Math.min(b, y(x.estimate ?? x.actual)) - 10 : low + 20}" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="650">${money(x.actual)}</text><text x="${cx}" y="${T + P + 46}" text-anchor="middle" fill="var(--dim)" font-size="12.5">${esc(name(x))}</text></g>`; }).join('')}<path d="M0 ${y(0)}H${W}" stroke="var(--base)"/></svg>
+  <details><summary>Show as a table</summary><table><thead><tr><th>Quarter</th><th>Reported</th><th>Expected</th></tr></thead><tbody>${e.map(x => `<tr><td>${esc(name(x))}</td><td>${money(x.actual)}</td><td>${money(x.estimate)}</td></tr>`).join('')}</tbody></table></details></div>`;
+};
+live.peers = () => {
+  if (!D.peers?.length) return '';
+  return `<h2 style="margin-bottom:10px">Similar companies</h2><div class="card"><table><tbody>${D.peers.map(s => `<tr data-go="${link(s)}"><td><a href="${link(s)}">${esc(s)}</a><small>${esc(D.names?.[s] || '')}</small></td><td>${price(Q[s])}<small>${change(Q[s])}</small></td><td style="width:118px"><button class="watchbtn" data-act="watch" data-s="${esc(s)}" aria-label="${db.watch.includes(s) ? 'Stop watching' : 'Watch'} ${esc(s)}">${db.watch.includes(s) ? 'Watching' : '+ Watchlist'}</button></td></tr>`).join('')}</tbody></table></div>`;
+};
+function loadStock(s) {
+  const d = D = { s }, put = k => v => { if (D === d) { d[k] = v; redraw(); } }, none = () => {};
+  mk.metrics(s).then(r => put('m')(r.metric || {})).catch(none);
+  mk.profile(s).then(put('p')).catch(none);
+  mk.earnings(s).then(put('earn')).catch(none);
+  mk.peers(s).then(list => {
+    if (D !== d) return;
+    put('peers')(list);
+    mk.want([s, ...list, ...INDEX.map(i => i[0])]);
+    for (const x of list) mk.profile(x).then(p => { d.names = { ...d.names, [x]: p.name }; put('peers')(list); }).catch(none);
+  }).catch(none);
+  if (!db.histKey) return;
+  mk.daily(s).then(put('bars')).catch(e => put('barsBad')(e.message));
+  mk.fiveMin(s).then(b => { const i = intraday(b); d.ext = i.ext; put('intra')(i); }).catch(e => put('intraBad')(e.message));
+}
+let streaming = '';
+// Outside regular hours, follow trades for the open stock.
+function follow() {
+  const on = route.page === 'stock' && ['pre-market', 'post-market'].includes(mk.state.session) ? route.arg : '';
+  if (on === streaming) return;
+  streaming = on;
+  mk.stream(on, p => { if (D.s === on) { D.trade = p; refresh(); } });
+}
 live.position = () => {
   const s = route.arg, r = summarize(db.accounts, Q).rows.find(x => x.symbol === s);
   const add = `<button class="link" data-act="edit" data-s="${esc(s)}">Add shares</button>`;
@@ -160,7 +246,7 @@ function redraw() {
   }
 }
 let queued = false;
-function refresh() { snapshot(); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; redraw(); }); } }
+function refresh() { snapshot(); follow(); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; redraw(); }); } }
 
 // One value per day, saved only once every holding has a recent price, so the chart has no false dips.
 function snapshot() {
@@ -204,12 +290,15 @@ const pages = {
   },
   stock(s) {
     return `<div><div class="head" style="align-items:start"><div><h1>${esc(s)}</h1><p class="dim" id="co"></p></div><button class="btn alt" data-act="watch" data-s="${esc(s)}">${db.watch.includes(s) ? 'Watching' : 'Watch'}</button></div>${part('stock')}</div>${part('notice')}
-     <div class="cols"><div>${frame('advanced-chart', { symbol: s, interval: 'D', range: '12M', style: '3', timezone: 'America/New_York', hide_side_toolbar: true, allow_symbol_change: false, withdateranges: true, save_image: false }, 440, `${s} price chart`, `https://www.tradingview.com/symbols/${encodeURIComponent(s)}/`)}${part('position')}</div>
-     <div>${db.apiKey ? `<section><h2 style="margin-bottom:6px">Key figures</h2><div id="facts"><p class="dim">Loading</p></div></section><section><h2 style="margin-bottom:10px">${esc(s)} news</h2><div class="card" id="news"><p class="empty">Loading headlines</p></div></section>` : keyCard()}</div></div>`;
+     <div class="cols mix"><div><section style="--o:1">${db.histKey && db.apiKey ? part('chart', 'card') : frame('advanced-chart', { symbol: s, interval: 'D', range: '12M', style: '3', timezone: 'America/New_York', hide_side_toolbar: true, allow_symbol_change: false, withdateranges: true, save_image: false }, 440, `${s} price chart`, `https://www.tradingview.com/symbols/${encodeURIComponent(s)}/`)}</section>
+     <section style="--o:2">${part('position')}</section>${db.apiKey ? `<section style="--o:6">${part('returns')}</section>${part('earnings', 'o7')}` : ''}</div>
+     <div>${db.apiKey ? `<section style="--o:3">${part('stats')}</section>${part('ratios', 'o4')}${part('peers', 'o5')}<section style="--o:8"><h2 style="margin-bottom:10px">${esc(s)} news</h2><div class="card" id="news"><p class="empty">Loading headlines</p></div></section>` : `<section style="--o:3">${keyCard()}</section>`}</div></div>`;
   },
   settings: () => `<h1>Settings</h1><div class="cols"><div><section class="card pad"><h2>Price key</h2><p class="dim" style="margin-top:6px">Make a free account at <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> and paste the API key from your dashboard. It is saved only in this browser.</p>
     <form id="keyform"><label class="field"><span>Finnhub API key</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(db.apiKey)}"></label><p class="err" id="keyerr" role="alert"></p><div class="btns"><button class="btn">Check and save</button>${db.apiKey ? '<button type="button" class="btn bad" data-act="dropkey">Remove key</button>' : ''}</div></form></section>
-    <section class="card pad"><h2>Backup</h2><p class="dim" style="margin:6px 0 14px">Your holdings are stored only on this device. Save a backup to move them to another device, or in case the browser clears its data. The backup leaves out your price key.</p><div class="btns"><button class="btn alt" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept=".json,application/json" hidden></label><button class="btn bad" data-act="wipe">Erase everything</button></div></section></div>
+    <section class="card pad"><h2>History key</h2><p class="dim" style="margin-top:6px">This adds volume, the price chart, returns and the 5 and 10-year ranges to each stock. Make a free account at <a href="https://twelvedata.com/register" target="_blank" rel="noopener">twelvedata.com</a> and paste the API key here. The free plan covers about 4 stocks a minute.</p>
+    <form id="histform"><label class="field"><span>Twelve Data API key</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(db.histKey)}"></label><p class="err" role="alert"></p><div class="btns"><button class="btn">Check and save</button>${db.histKey ? '<button type="button" class="btn bad" data-act="drophist">Remove key</button>' : ''}</div></form></section>
+    <section class="card pad"><h2>Backup</h2><p class="dim" style="margin:6px 0 14px">Your holdings are stored only on this device. Save a backup to move them to another device, or in case the browser clears its data. The backup leaves out your keys.</p><div class="btns"><button class="btn alt" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept=".json,application/json" hidden></label><button class="btn bad" data-act="wipe">Erase everything</button></div></section></div>
     <footer>Prices can be delayed or wrong. Check your broker before you trade. The S&amp;P 500, Nasdaq 100, Dow 30, bond, gold and sector figures are the prices of funds that follow them (SPY, QQQ, DIA, IWM, TLT, GLD and the Select Sector funds), not the indexes themselves. Tickerbook is not connected to or endorsed by any broker.</footer></div>`,
 };
 const NAV = [['', 'Markets', '<path d="M4 17l5-6 4 3 7-9M15 5h5v5"/>'], ['portfolio', 'Portfolio', '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>'], ['watchlist', 'Watchlist', '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7l5.6-.7z"/>'], ['news', 'News', '<path d="M5 5h14v14H5zM8.5 9h7M8.5 12h7M8.5 15h4"/>']];
@@ -224,22 +313,20 @@ function show(top = true) {
   document.title = (page === 'markets' ? '' : (page === 'stock' ? arg : page === 'account' ? brokerName(arg) : page[0].toUpperCase() + page.slice(1)) + ' · ') + 'Tickerbook';
   $('#nav').innerHTML = NAV.map(([h, n, p]) => `<a href="#/${h}" ${(h || 'markets') === (page === 'account' ? 'portfolio' : page) ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</a>`).join('');
   $('#main').innerHTML = pages[page](arg);
+  if (page === 'stock' && D.s !== arg) { D = {}; span = '1D'; }
   if (top) scrollTo(0, 0);
   const chip = $('.chips [aria-current]'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 80; // on a phone the chosen account can start off screen
   const held = [...new Set(allHoldings().map(h => h.symbol))], idx = INDEX.map(i => i[0]);
   mk.want({ markets: [...idx, ...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: [...held, ...idx], account: [...new Set([...(db.accounts[arg]?.holdings || []).map(h => h.symbol), ...held, ...idx])], watchlist: [...db.watch, ...idx], stock: [arg, ...idx], news: idx, settings: idx }[page]);
   redraw();
+  follow();
   if (!db.apiKey) return;
   if (page === 'markets') fill('#news', mk.topNews, n => stories(n.slice(0, 7), true));
   if (page === 'news') fill('#news', newsTab === 'top' ? mk.topNews : mine, n => stories(n.slice(0, 40), newsTab === 'top'));
   if (page === 'stock') {
+    loadStock(arg);
     fill('#news', () => mk.companyNews(arg), n => stories(n.slice(0, 8)));
     mk.profile(arg).then(p => { if (route.arg === arg && p.name && $('#co')) $('#co').textContent = [p.name, p.finnhubIndustry].filter(Boolean).join(', '); }).catch(() => {});
-    fill('#facts', () => Promise.all([mk.metrics(arg), mk.profile(arg).catch(() => ({}))]), ([m, p]) => {
-      const x = m.metric || {}, n = (v, f) => (typeof v === 'number' ? f(v) : null), big = v => '$' + (v >= 1e6 ? (v / 1e6).toFixed(2) + 'T' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'B' : v.toFixed(0) + 'M'), pl = v => v.toFixed(2) + '%';
-      const rows = [['Market value', n(p.marketCapitalization ?? x.marketCapitalization, big)], ['Price to earnings', n(x.peTTM ?? x.peBasicExclExtraTTM, v => v.toFixed(1))], ['52-week high', n(x['52WeekHigh'], usd2)], ['52-week low', n(x['52WeekLow'], usd2)], ['Dividend yield', n(x.dividendYieldIndicatedAnnual, pl)], ['Earnings per share', n(x.epsTTM, usd2)], ['Beta', n(x.beta, v => v.toFixed(2))], ['Past year', n(x['52WeekPriceReturnDaily'], pct)]].filter(r => r[1]);
-      return rows.length ? `<div class="stats">${rows.map(r => `<div><span>${r[0]}</span><b class="num">${esc(r[1])}</b></div>`).join('')}</div>` : '<p class="dim">No figures for this one. Funds often have none.</p>';
-    });
   }
 }
 const usd2 = v => usd(v);
@@ -315,8 +402,10 @@ const acts = {
   broker: d => brokerSheet(d.b),
   edit: d => editSheet(d.s, d.b),
   sort: d => { sort = d.k; redraw(); },
+  span: d => { span = d.k; redraw(); },
+  drophist: () => { db.histKey = ''; keep('History key removed'); show(false); },
   newstab: d => { newsTab = d.k; show(false); },
-  watch: (d, el) => { const on = db.watch.includes(d.s); db.watch = on ? db.watch.filter(s => s !== d.s) : [...db.watch, d.s]; el.textContent = on ? 'Watch' : 'Watching'; keep(on ? `${d.s} removed from your watchlist` : `${d.s} added to your watchlist`); },
+  watch: (d, el) => { const on = db.watch.includes(d.s); db.watch = on ? db.watch.filter(s => s !== d.s) : [...db.watch, d.s]; if (!el.closest('[data-live]')) el.textContent = on ? 'Watch' : 'Watching'; redraw(); keep(on ? `${d.s} removed from your watchlist` : `${d.s} added to your watchlist`); },
   unwatch: d => { db.watch = db.watch.filter(s => s !== d.s); keep(`${d.s} removed`); redraw(); },
   remove: d => { const a = db.accounts[d.b]; a.holdings = a.holdings.filter(h => h.symbol !== d.s); a.updated = Date.now(); sheet.close(); keep(`${d.s} removed`); show(false); snapshot(); },
   clear: d => { if (!confirm(`Clear all ${brokerName(d.b)} holdings and cash from this app?`)) return; db.accounts[d.b] = { holdings: [], cash: 0, updated: null }; sheet.close(); keep(`${brokerName(d.b)} cleared`); show(false); snapshot(); },
@@ -338,6 +427,15 @@ document.addEventListener('submit', async e => {
   if (f.id === 'bform') saveBroker(f);
   if (f.id === 'hform') saveHolding(f);
   if (f.id === 'find') { const h = $('#hits a')?.getAttribute('href'), s = toSymbol($('#q').value); if (h || s) go(h || link(s)); }
+  if (f.id === 'histform') {
+    const b = f.querySelector('.btn'), k = f.key.value.trim(), err = f.querySelector('.err');
+    if (!k) { err.textContent = 'Paste your key first.'; return; }
+    b.disabled = true; err.textContent = '';
+    const bad = await mk.tryHistoryKey(k);
+    b.disabled = false;
+    if (bad) { err.textContent = { offline: 'Could not reach Twelve Data. Check your connection and try again.', key: 'Twelve Data did not accept that key. Copy it again from your dashboard.' }[bad] || 'Twelve Data is busy. Try again in a minute.'; return; }
+    keep('Price history is on'); show(false);
+  }
   if (f.id === 'keyform') {
     const b = f.querySelector('.btn'), k = f.key.value.trim(), err = $('#keyerr');
     if (!k) { err.textContent = 'Paste your key first.'; return; }
@@ -379,7 +477,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') $('#hits').hidden = t
 const tip = $('#tip');
 function tell(val, lab, x, y) { tip.innerHTML = ''; const b = document.createElement('b'); b.textContent = val; tip.append(b, lab); tip.hidden = false; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2)) + 'px'; tip.style.top = Math.max(8, y - tip.offsetHeight - 14) + 'px'; }
 let at = null;
-function read(svg, i) { at = i; const p = plot[i], r = svg.getBoundingClientRect(), k = r.width / svg.viewBox.baseVal.width; svg.querySelector('#cross').setAttribute('d', `M${p.x} 10V182`); const c = svg.querySelector('#spot'); c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); tell(usd(p.v), dayName(p.k), r.left + p.x * k, r.top + p.y * k); }
+function read(svg, i) { at = i; const p = plot[i], r = svg.getBoundingClientRect(), k = r.width / svg.viewBox.baseVal.width; svg.querySelector('#cross').setAttribute('d', `M${p.x} 10V${svg.dataset.b}`); const c = svg.querySelector('#spot'); c.setAttribute('cx', p.x); c.setAttribute('cy', p.y); tell(usd(p.v), p.lab + (p.note || ''), r.left + p.x * k, r.top + p.y * k); }
 document.addEventListener('pointermove', e => {
   const svg = e.target.closest?.('svg.plot'), t = e.target.closest?.('[data-tip]');
   if (svg && plot) { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * svg.viewBox.baseVal.width / r.width; read(svg, plot.reduce((b, p, i) => (Math.abs(p.x - x) < Math.abs(plot[b].x - x) ? i : b), 0)); }
