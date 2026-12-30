@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tickerbook</title>
+<meta name="description" content="Follow the stock market and see your M1 Finance, Robinhood, Wealthfront and SoFi holdings together.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<!-- No outside script may run here, because this page holds your holdings and price key. Charts are isolated in frames. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://finnhub.io; frame-src https://www.tradingview-widget.com https://www.tradingview.com https://s.tradingview.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tickerbook"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#10231f">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header id="top">
+ <div class="bar">
+  <a class="brand" href="#/">Tickerbook</a>
+  <nav id="nav" aria-label="Main"></nav>
+  <form id="find" role="search"><input id="q" type="search" placeholder="Search stocks" aria-label="Search stocks" autocomplete="off" autocapitalize="characters" spellcheck="false"><div id="hits" hidden></div></form>
+  <a class="gear" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></a>
+ </div>
+ <div id="tape" aria-label="Market funds"></div>
+</header>
+<main id="main" tabindex="-1"></main>
+<dialog id="sheet"></dialog>
+<div id="tip" hidden></div>
+<div id="toast" role="status"></div>
+<noscript>Tickerbook needs JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body></html>
