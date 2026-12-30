@@ -82,7 +82,13 @@ export const topNews = () => cached('news', { category: 'general' }, 5);
 export const companyNews = s => cached('company-news', { symbol: s, from: day(7), to: day(0) }, 15);
 export const profile = s => cached('stock/profile2', { symbol: s }, 1440);
 export const metrics = s => cached('stock/metric', { symbol: s, metric: 'all' }, 240);
-export const search = q => cached('search', { q, exchange: 'US' }, 60).then(r => (r.result || []).filter(x => /^[A-Z][A-Z0-9.]*$/.test(x.symbol)).slice(0, 8));
+// Twelve Data's symbol search needs no key and covers stocks, ETFs and mutual funds.
+export const search = q => hold('q' + q.toLowerCase(), 60, async () => {
+  const r = await fetch(`https://api.twelvedata.com/symbol_search?${new URLSearchParams({ symbol: q, outputsize: 60 })}`, { signal: AbortSignal.timeout(10000), referrerPolicy: 'no-referrer' }).then(x => x.json());
+  const seen = new Set(), kind = { 'Common Stock': 'Stock', 'Depositary Receipt': 'Stock', ETF: 'ETF', 'Mutual Fund': 'Mutual fund' };
+  return (r.data || []).filter(x => x.country === 'United States' && x.exchange !== 'OTC' && /^[A-Z][A-Z0-9.]*$/.test(x.symbol) && !seen.has(x.symbol) && seen.add(x.symbol))
+    .sort((a, b) => (b.symbol === q.toUpperCase()) - (a.symbol === q.toUpperCase())).slice(0, 10).map(x => ({ symbol: x.symbol, name: x.instrument_name, kind: kind[x.instrument_type] || x.instrument_type }));
+});
 export const peers = s => cached('stock/peers', { symbol: s }, 1440).then(r => (Array.isArray(r) ? r : []).filter(x => x !== s && /^[A-Z]{1,5}$/.test(x)).slice(0, 5));
 export const earnings = s => cached('stock/earnings', { symbol: s }, 720).then(r => (Array.isArray(r) ? r : []).filter(e => typeof e.actual === 'number').slice(0, 4).reverse());
 

@@ -7,7 +7,8 @@ import { returns, range, avgVolume, intraday, back } from './stats.js';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const Q = mk.quotes;
-const INDEX = [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq 100'], ['DIA', 'Dow 30'], ['IWM', 'Small caps'], ['TLT', 'Long bonds'], ['GLD', 'Gold']];
+// Levels that TradingView's free strip offers. It has no Nasdaq Composite, only the Nasdaq 100.
+const TAPE = [['FOREXCOM:SPXUSD', 'S&P 500'], ['FOREXCOM:DJI', 'Dow'], ['FOREXCOM:NSXUSD', 'Nasdaq 100'], ['BITSTAMP:BTCUSD', 'Bitcoin'], ['OANDA:XAUUSD', 'Gold']];
 const SECTORS = [['XLK', 'Technology'], ['XLF', 'Financials'], ['XLV', 'Health care'], ['XLY', 'Consumer goods'], ['XLP', 'Staples'], ['XLC', 'Communication'], ['XLE', 'Energy'], ['XLI', 'Industrials'], ['XLB', 'Materials'], ['XLU', 'Utilities'], ['XLRE', 'Real estate']];
 
 const usd = (n, digits = 2) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -36,10 +37,12 @@ const price = q => (q?.c > 0 ? usd(q.c) : '–');
 const ICON = { edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg>', x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' };
 
 // TradingView charts are loaded as frames, so their code cannot read this page.
+const SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms';
+const embed = (kind, c) => `https://www.tradingview-widget.com/embed-widget/${kind}/?locale=en#${encodeURIComponent(JSON.stringify(c))}`;
 function frame(kind, config, height, title, more) {
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   const c = { colorTheme: dark ? 'dark' : 'light', theme: dark ? 'dark' : 'light', isTransparent: false, locale: 'en', width: '100%', height: '100%', ...config };
-  return `<div class="card"><iframe class="frame" style="height:${height}px" title="${esc(title)}" loading="lazy" allow="fullscreen" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms" src="https://www.tradingview-widget.com/embed-widget/${kind}/?locale=en#${encodeURIComponent(JSON.stringify(c))}"></iframe>
+  return `<div class="card"><iframe class="frame" style="height:${height}px" title="${esc(title)}" loading="lazy" allow="fullscreen" sandbox="${SANDBOX}" src="${embed(kind, c)}"></iframe>
   <a class="link small" style="display:block;padding:10px 16px" target="_blank" rel="noopener" href="${esc(more)}">Open on TradingView</a></div>`;
 }
 function stories(list, lead) {
@@ -47,8 +50,20 @@ function stories(list, lead) {
   return list.map((n, i) => {
     const u = web(n.url), img = web(n.image).replace(/^http:/, 'https:');
     if (!u) return '';
-    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small></div>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</a>`;
+    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</a>`;
   }).join('');
+}
+const newest = list => { const seen = new Set(); return [...list].sort((a, b) => b.datetime - a.datetime).filter(n => web(n.url) && !seen.has(n.headline) && seen.add(n.headline)); };
+// Today's stories first. Early in the day, or on a weekend, earlier ones follow under their own label.
+function headlines(list) {
+  const all = newest(list), isToday = n => new Date(n.datetime * 1000).toDateString() === new Date().toDateString();
+  const now = all.filter(isToday).slice(0, 14), old = all.filter(n => !isToday(n)).slice(0, Math.max(0, 8 - now.length));
+  return (now.length ? stories(now, true) : '') + (old.length ? `<p class="earlier">Earlier</p>${stories(old, !now.length)}` : '') || stories([]);
+}
+function about(s, list) {
+  const all = newest(list);
+  if (!all.length) return `<p class="empty">No stories about ${esc(s)} in the last week.</p>`;
+  return stories(all.slice(0, 6), true) + (all.length > 6 ? `<details><summary>More about ${esc(s)}</summary>${stories(all.slice(6, 26))}</details>` : '');
 }
 async function fill(sel, job, draw) {
   const el = $(sel);
@@ -205,7 +220,7 @@ function loadStock(s) {
   mk.peers(s).then(list => {
     if (D !== d) return;
     put('peers')(list);
-    mk.want([s, ...list, ...INDEX.map(i => i[0])]);
+    mk.want([s, ...list]);
     for (const x of list) mk.profile(x).then(p => { d.names = { ...d.names, [x]: p.name }; put('peers')(list); }).catch(none);
   }).catch(none);
   if (!db.histKey) return;
@@ -228,13 +243,8 @@ live.position = () => {
   ${r.gain === null ? '' : `<p style="margin-top:10px">Total gain <b class="${tone(r.gain)}">${arrow(r.gain)}${signed(r.gain)}${r.gainPct === null ? '' : ` (${pct(r.gainPct)})`}</b></p>`}`;
 };
 
-function tape() {
-  const h = db.apiKey ? INDEX.map(([s, n]) => `<a href="${link(s)}"><span>${esc(n)} (${s})</span><b class="num">${price(Q[s])}</b> ${change(Q[s])}</a>`).join('') : '';
-  if ($('#tape').dataset.h !== h) { const x = $('#tape').scrollLeft; $('#tape').innerHTML = h; $('#tape').dataset.h = h; $('#tape').scrollLeft = x; }
-}
 const drawn = new WeakMap();
 function redraw() {
-  tape();
   for (const el of document.querySelectorAll('[data-live]')) {
     const h = live[el.dataset.live]();
     if (drawn.get(el) === h) continue;
@@ -262,10 +272,9 @@ const part = (n, cls = '') => `<div data-live="${n}" class="${cls}"></div>`;
 const chips = () => `<nav class="chips" aria-label="Accounts"><a href="#/portfolio" ${only() ? '' : 'aria-current="page"'}>All</a>${BROKERS.map(b => `<a href="#/a/${b.id}" ${only() === b.id ? 'aria-current="page"' : ''}>${b.name}</a>`).join('')}</nav>`;
 const pages = {
   markets() {
-    if (!db.apiKey) return `<h1>Markets</h1><div class="cols"><div>${frame('market-overview', { dateRange: '1D', showChart: true, showSymbolLogo: true, tabs: [{ title: 'Indices', symbols: [{ s: 'FOREXCOM:SPXUSD', d: 'S&P 500' }, { s: 'FOREXCOM:NSXUSD', d: 'Nasdaq 100' }, { s: 'FOREXCOM:DJI', d: 'Dow 30' }] }, { title: 'Stocks', symbols: db.watch.slice(0, 8).map(s => ({ s })) }] }, 520, 'Market overview', 'https://www.tradingview.com/markets/usa/')}
-     ${frame('timeline', { feedMode: 'market', market: 'stock', displayMode: 'regular' }, 480, 'Top stories', 'https://www.tradingview.com/news/')}</div><div class="first">${keyCard()}</div></div>`;
+    if (!db.apiKey) return `<h1>Markets</h1><div class="cols"><div><section><h2 style="margin-bottom:10px">Today’s headlines</h2>${frame('timeline', { feedMode: 'market', market: 'stock', displayMode: 'regular' }, 620, 'Today’s headlines', 'https://www.tradingview.com/news/')}</section></div><div>${keyCard()}</div></div>`;
     return `<div class="head" style="margin:0"><h1>Markets</h1>${part('session', 'dim small')}</div>${part('notice')}<div class="cols"><div>
-     <section><div class="head"><h2>Top news</h2><a class="link" href="#/news">All news</a></div><div class="card" id="news"><p class="empty">Loading headlines</p></div></section>
+     <section><div class="head"><h2>Today’s headlines</h2><a class="link" href="#/news">All news</a></div><div class="card" id="news"><p class="empty">Loading headlines</p></div></section>
      <section><h2 style="margin-bottom:10px">S&amp;P 500 map</h2>${frame('stock-heatmap', { dataSource: 'SPX500', grouping: 'sector', blockSize: 'market_cap_basic', blockColor: 'change', hasTopBar: false, isZoomEnabled: true, hasSymbolTooltip: true }, 420, 'S&P 500 heat map', 'https://www.tradingview.com/heatmap/stock/')}</section></div><div>
      <section><h2 style="margin-bottom:10px">Sectors today</h2>${part('sectors', 'card')}</section>
      <section><h2 style="margin-bottom:10px">Biggest moves on your lists</h2>${part('movers', 'card')}</section></div></div>`;
@@ -291,15 +300,15 @@ const pages = {
   stock(s) {
     return `<div><div class="head" style="align-items:start"><div><h1>${esc(s)}</h1><p class="dim" id="co"></p></div><button class="btn alt" data-act="watch" data-s="${esc(s)}">${db.watch.includes(s) ? 'Watching' : 'Watch'}</button></div>${part('stock')}</div>${part('notice')}
      <div class="cols mix"><div><section style="--o:1">${db.histKey && db.apiKey ? part('chart', 'card') : frame('advanced-chart', { symbol: s, interval: 'D', range: '12M', style: '3', timezone: 'America/New_York', hide_side_toolbar: true, allow_symbol_change: false, withdateranges: true, save_image: false }, 440, `${s} price chart`, `https://www.tradingview.com/symbols/${encodeURIComponent(s)}/`)}</section>
-     <section style="--o:2">${part('position')}</section>${db.apiKey ? `<section style="--o:6">${part('returns')}</section>${part('earnings', 'o7')}` : ''}</div>
-     <div>${db.apiKey ? `<section style="--o:3">${part('stats')}</section>${part('ratios', 'o4')}${part('peers', 'o5')}<section style="--o:8"><h2 style="margin-bottom:10px">${esc(s)} news</h2><div class="card" id="news"><p class="empty">Loading headlines</p></div></section>` : `<section style="--o:3">${keyCard()}</section>`}</div></div>`;
+     <section style="--o:2">${part('position')}</section>${db.apiKey ? `<section style="--o:3"><h2 style="margin-bottom:10px">Latest on ${esc(s)}</h2><div class="card" id="news"><p class="empty">Loading stories</p></div></section><section style="--o:7">${part('returns')}</section>${part('earnings', 'o8')}` : ''}</div>
+     <div>${db.apiKey ? `<section style="--o:4">${part('stats')}</section>${part('ratios', 'o5')}${part('peers', 'o6')}` : `<section style="--o:3">${keyCard()}</section>`}</div></div>`;
   },
   settings: () => `<h1>Settings</h1><div class="cols"><div><section class="card pad"><h2>Price key</h2><p class="dim" style="margin-top:6px">Make a free account at <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> and paste the API key from your dashboard. It is saved only in this browser.</p>
     <form id="keyform"><label class="field"><span>Finnhub API key</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(db.apiKey)}"></label><p class="err" id="keyerr" role="alert"></p><div class="btns"><button class="btn">Check and save</button>${db.apiKey ? '<button type="button" class="btn bad" data-act="dropkey">Remove key</button>' : ''}</div></form></section>
     <section class="card pad"><h2>History key</h2><p class="dim" style="margin-top:6px">This adds volume, the price chart, returns and the 5 and 10-year ranges to each stock. Make a free account at <a href="https://twelvedata.com/register" target="_blank" rel="noopener">twelvedata.com</a> and paste the API key here. The free plan covers about 4 stocks a minute.</p>
     <form id="histform"><label class="field"><span>Twelve Data API key</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(db.histKey)}"></label><p class="err" role="alert"></p><div class="btns"><button class="btn">Check and save</button>${db.histKey ? '<button type="button" class="btn bad" data-act="drophist">Remove key</button>' : ''}</div></form></section>
     <section class="card pad"><h2>Backup</h2><p class="dim" style="margin:6px 0 14px">Your holdings are stored only on this device. Save a backup to move them to another device, or in case the browser clears its data. The backup leaves out your keys.</p><div class="btns"><button class="btn alt" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept=".json,application/json" hidden></label><button class="btn bad" data-act="wipe">Erase everything</button></div></section></div>
-    <footer>Prices can be delayed or wrong. Check your broker before you trade. The S&amp;P 500, Nasdaq 100, Dow 30, bond, gold and sector figures are the prices of funds that follow them (SPY, QQQ, DIA, IWM, TLT, GLD and the Select Sector funds), not the indexes themselves. Tickerbook is not connected to or endorsed by any broker.</footer></div>`,
+    <footer>Prices can be delayed or wrong. Check your broker before you trade. The strip at the top comes from TradingView and can differ a little from the official index levels. It shows the Nasdaq 100, because the Nasdaq Composite is not offered free. Sector figures are the prices of the Select Sector funds. Tickerbook is not connected to or endorsed by any broker.</footer></div>`,
 };
 const NAV = [['', 'Markets', '<path d="M4 17l5-6 4 3 7-9M15 5h5v5"/>'], ['portfolio', 'Portfolio', '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>'], ['watchlist', 'Watchlist', '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7l5.6-.7z"/>'], ['news', 'News', '<path d="M5 5h14v14H5zM8.5 9h7M8.5 12h7M8.5 15h4"/>']];
 
@@ -316,16 +325,16 @@ function show(top = true) {
   if (page === 'stock' && D.s !== arg) { D = {}; span = '1D'; }
   if (top) scrollTo(0, 0);
   const chip = $('.chips [aria-current]'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 80; // on a phone the chosen account can start off screen
-  const held = [...new Set(allHoldings().map(h => h.symbol))], idx = INDEX.map(i => i[0]);
-  mk.want({ markets: [...idx, ...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: [...held, ...idx], account: [...new Set([...(db.accounts[arg]?.holdings || []).map(h => h.symbol), ...held, ...idx])], watchlist: [...db.watch, ...idx], stock: [arg, ...idx], news: idx, settings: idx }[page]);
+  const held = [...new Set(allHoldings().map(h => h.symbol))];
+  mk.want({ markets: [...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: held, account: [...new Set([...(db.accounts[arg]?.holdings || []).map(h => h.symbol), ...held])], watchlist: db.watch, stock: [arg] }[page] || []);
   redraw();
   follow();
   if (!db.apiKey) return;
-  if (page === 'markets') fill('#news', mk.topNews, n => stories(n.slice(0, 7), true));
+  if (page === 'markets') fill('#news', mk.topNews, headlines);
   if (page === 'news') fill('#news', newsTab === 'top' ? mk.topNews : mine, n => stories(n.slice(0, 40), newsTab === 'top'));
   if (page === 'stock') {
     loadStock(arg);
-    fill('#news', () => mk.companyNews(arg), n => stories(n.slice(0, 8)));
+    fill('#news', () => mk.companyNews(arg), n => about(arg, n));
     mk.profile(arg).then(p => { if (route.arg === arg && p.name && $('#co')) $('#co').textContent = [p.name, p.finnhubIndustry].filter(Boolean).join(', '); }).catch(() => {});
   }
 }
@@ -464,8 +473,8 @@ document.addEventListener('input', e => {
     if (!q) { box.hidden = true; box.innerHTML = ''; return; }
     const s = toSymbol(q), direct = s ? `<a href="${link(s)}"><b>${esc(s)}</b><span>Open this symbol</span></a>` : '';
     box.innerHTML = direct; box.hidden = !direct;
-    if (db.apiKey) typing = setTimeout(async () => {
-      try { const r = await mk.search(q); if ($('#q').value.trim() !== q) return; box.innerHTML = r.map(x => `<a href="${link(x.symbol)}"><b>${esc(x.symbol)}</b><span>${esc(x.description)}</span></a>`).join('') || direct || '<p>No matches</p>'; box.hidden = false; } catch { /* the typed symbol still works */ }
+    typing = setTimeout(async () => {
+      try { const r = await mk.search(q); if ($('#q').value.trim() !== q) return; box.innerHTML = r.map(x => `<a href="${link(x.symbol)}"><b>${esc(x.symbol)}</b><span>${esc(x.name)}</span><em>${esc(x.kind)}</em></a>`).join('') || direct || '<p>No matches</p>'; box.hidden = false; } catch { /* the typed symbol still works */ }
     }, 350);
   }
 });
@@ -491,6 +500,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(redraw, 150); });
 document.addEventListener('error', e => { if (e.target.matches?.('.story img')) e.target.remove(); }, true);
 
+$('#tape').innerHTML = `<iframe title="S&amp;P 500, Dow, Nasdaq 100, bitcoin and gold" sandbox="${SANDBOX}" src="${embed('ticker-tape', { symbols: TAPE.map(([proName, title]) => ({ proName, title })), colorTheme: 'dark', isTransparent: true, showSymbolLogo: false, displayMode: 'regular', width: '100%', height: 46 })}"></iframe>`;
 mk.start(refresh);
 show();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
