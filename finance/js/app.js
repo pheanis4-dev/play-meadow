@@ -26,7 +26,7 @@ let toastT;
 const toast = m => { $('#toast').textContent = m; clearTimeout(toastT); toastT = setTimeout(() => { $('#toast').textContent = ''; }, 3000); };
 const keep = m => toast(save() ? m : 'This browser would not save. Check that private browsing is off.');
 
-let filter = null, sort = 'value', newsTab = 'top', route = { page: '', arg: '' };
+let sort = 'value', newsTab = 'top', route = { page: '', arg: '' };
 const live = {}; // parts of the page redrawn when prices arrive; frames and forms are left alone
 
 // ---- pieces ----
@@ -82,30 +82,36 @@ live.watch = () => {
   if (!db.watch.length) return '<p class="empty">Search for a stock above, open it, and choose Watch.</p>';
   return `<table><thead><tr><th>Stock</th><th>Price</th><th>Today</th><th class="wide">Day range</th><th></th></tr></thead><tbody>${db.watch.map(s => { const q = Q[s]; return `<tr data-go="${esc(link(s))}"><td><a href="${esc(link(s))}">${esc(s)}</a></td><td>${price(q)}</td><td>${change(q)}</td><td class="wide">${q?.h ? `${usd(q.l)} to ${usd(q.h)}` : '–'}</td><td style="width:52px;padding:0 4px"><button class="icon" data-act="unwatch" data-s="${esc(s)}" aria-label="Remove ${esc(s)}">${ICON.x}</button></td></tr>`; }).join('')}</tbody></table>`;
 };
-const sum = () => summarize(db.accounts, Q, filter);
+// On an account's page everything is limited to that broker.
+const only = () => (route.page === 'account' ? route.arg : null);
+const sum = () => summarize(db.accounts, Q, only());
 live.total = () => {
   const s = sum();
-  return `<p class="dim">${filter ? brokerName(filter) : 'All accounts'}</p><p class="hero">${usd(s.value)}</p><div class="facts"><div><span>Today</span><b class="${tone(s.day)}">${arrow(s.day)}${signed(s.day)} (${pct(s.dayPct)})</b></div>
+  return `<p class="dim">${only() ? 'Market value' : 'All accounts'}</p><p class="hero">${usd(s.value)}</p><div class="facts"><div><span>Today</span><b class="${tone(s.day)}">${arrow(s.day)}${signed(s.day)} (${pct(s.dayPct)})</b></div>
   ${s.gainPct === null ? '' : `<div><span>Total gain</span><b class="${tone(s.gain)}">${arrow(s.gain)}${signed(s.gain)} (${pct(s.gainPct)})</b></div>`}${s.cash ? `<div><span>Cash</span><b>${usd(s.cash)}</b></div>` : ''}</div>
   ${s.estimated || s.unknownCost ? `<p class="small dim" style="margin-top:10px">${s.estimated ? `${s.estimated} ${s.estimated === 1 ? 'holding has' : 'holdings have'} no live price, so the last imported price or your cost is used. ` : ''}${s.unknownCost ? `Total gain leaves out ${s.unknownCost} ${s.unknownCost === 1 ? 'holding' : 'holdings'} with no known cost.` : ''}</p>` : ''}`;
 };
 live.brokers = () => {
   const s = summarize(db.accounts, Q), on = BROKERS.filter(b => s.byBroker[b.id] > 0);
   return `${on.length ? `<div class="pad" style="padding-bottom:8px"><div class="seg" role="img" aria-label="${on.map(b => `${b.name} ${(s.byBroker[b.id] / s.value * 100).toFixed(0)}%`).join(', ')}">${on.map(b => `<i data-tip="${esc(usd(s.byBroker[b.id]))}|${b.name}" style="flex:${s.byBroker[b.id] / s.value} 0 0;background:var(--${b.id})"></i>`).join('')}</div></div>` : ''}
-  ${BROKERS.map(b => { const a = db.accounts[b.id], v = s.byBroker[b.id]; return `<div class="brow"><i class="dot" style="background:var(--${b.id})"></i><div>${b.name}<small>${a.updated ? `Updated ${new Date(a.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Not added yet'}</small></div><div class="r num"><b>${a.updated ? usd(v) : ''}</b>${a.updated && s.value ? `<small>${(v / s.value * 100).toFixed(1)}%</small>` : ''}</div>${a.updated ? `<button class="icon" data-act="broker" data-b="${b.id}" aria-label="Update ${b.name}">${ICON.edit}</button>` : `<button class="link" data-act="broker" data-b="${b.id}" aria-label="Add ${b.name}">Add</button>`}</div>`; }).join('')}`;
+  ${BROKERS.map(b => { const a = db.accounts[b.id], v = s.byBroker[b.id]; return `<div class="brow" data-go="#/a/${b.id}"><i class="dot" style="background:var(--${b.id})"></i><div><a href="#/a/${b.id}">${b.name} <span aria-hidden="true">›</span></a><small>${a.updated ? `Updated ${new Date(a.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Not added yet'}</small></div><div class="r num"><b>${a.updated ? usd(v) : ''}</b>${a.updated && s.value ? `<small>${(v / s.value * 100).toFixed(1)}%</small>` : ''}</div>${a.updated ? `<button class="icon" data-act="broker" data-b="${b.id}" aria-label="Update ${b.name}">${ICON.edit}</button>` : `<button class="link" data-act="broker" data-b="${b.id}" aria-label="Add ${b.name}">Add</button>`}</div>`; }).join('')}`;
 };
 live.holdings = () => {
   const s = sum();
-  if (!s.rows.length) return `<p class="empty">No holdings here yet. ${filter ? `<button class="link" data-act="broker" data-b="${filter}">Add ${brokerName(filter)} holdings</button>` : ''}</p>`;
+  if (!s.rows.length) return `<p class="empty">No holdings here yet. </p>`;
   const by = { value: r => r.value, day: r => r.dp ?? -1e9, gain: r => r.gain ?? -1e12 }[sort];
   s.rows.sort((a, b) => by(b) - by(a));
   const th = (k, t) => `<th aria-sort="${sort === k ? 'descending' : 'none'}"><button data-act="sort" data-k="${k}">${t}${sort === k ? ' ↓' : ''}</button></th>`;
-  return `<table><thead><tr><th>Holding</th><th class="wide">Price</th>${th('day', 'Today')}${th('gain', 'Gain')}${th('value', 'Value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a><small><span class="dots">${filter ? '' : r.brokers.map(b => `<i class="dot" style="background:var(--${b})" role="img" aria-label="${brokerName(b)}" title="${brokerName(b)}"></i>`).join('')}</span>${qty(r.shares)} sh</small></td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td>
+  if (only()) {
+    const cash = s.cash ? `<tr><td><b>Cash</b></td><td></td><td class="wide"></td><td class="wide"></td><td></td><td>${usd(s.cash)}</td></tr>` : '';
+    return `<table><thead><tr><th>Ticker</th><th>Shares</th><th class="wide">Price</th><th class="wide">Today</th>${th('gain', 'Gain')}${th('value', 'Market value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a></td><td>${qty(r.shares)}</td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td><td class="wide ${tone(r.day)}">${r.live ? pct(r.dp) : '–'}</td><td class="${tone(r.gain ?? 0)}">${r.gainPct === null ? '–' : pct(r.gainPct)}<small class="${tone(r.gain ?? 0)}">${r.gain === null ? '' : signed(r.gain)}</small></td><td>${usd(r.value)}</td></tr>`).join('')}${cash}</tbody></table>`;
+  }
+  return `<table><thead><tr><th>Holding</th><th class="wide">Price</th>${th('day', 'Today')}${th('gain', 'Gain')}${th('value', 'Value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a><small><span class="dots">${r.brokers.map(b => `<i class="dot" style="background:var(--${b})" role="img" aria-label="${brokerName(b)}" title="${brokerName(b)}"></i>`).join('')}</span>${qty(r.shares)} sh</small></td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td>
   <td class="${tone(r.day)}">${r.live ? pct(r.dp) : '–'}<small class="${tone(r.day)}">${r.live ? signed(r.day) : ''}</small></td><td class="${tone(r.gain ?? 0)}">${r.gainPct === null ? '–' : pct(r.gainPct)}<small class="${tone(r.gain ?? 0)}">${r.gain === null ? '' : signed(r.gain)}</small></td><td>${usd(r.value)}<small>${r.weight.toFixed(1)}%</small></td></tr>`).join('')}</tbody></table>`;
 };
 let plot = null;
 live.history = () => {
-  const pts = Object.entries(db.history).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ k, t: Date.parse(k + 'T12:00'), v: filter ? v[filter] : BROKERS.reduce((s, b) => s + v[b.id], 0) }));
+  const pts = Object.entries(db.history).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ k, t: Date.parse(k + 'T12:00'), v: only() ? v[only()] : BROKERS.reduce((s, b) => s + v[b.id], 0) }));
   if (pts.length < 2) { plot = null; return '<p class="empty">Your value is saved each day you open the app. The chart starts on the second day.</p>'; }
   const W = Math.max(280, ($('[data-live=history]')?.clientWidth || 360)), H = 210, L = 58, R = 16, T = 16, B = 28;
   let lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
@@ -167,6 +173,7 @@ function snapshot() {
 
 // ---- pages ----
 const part = (n, cls = '') => `<div data-live="${n}" class="${cls}"></div>`;
+const chips = () => `<nav class="chips" aria-label="Accounts"><a href="#/portfolio" ${only() ? '' : 'aria-current="page"'}>All</a>${BROKERS.map(b => `<a href="#/a/${b.id}" ${only() === b.id ? 'aria-current="page"' : ''}>${b.name}</a>`).join('')}</nav>`;
 const pages = {
   markets() {
     if (!db.apiKey) return `<h1>Markets</h1><div class="cols"><div>${frame('market-overview', { dateRange: '1D', showChart: true, showSymbolLogo: true, tabs: [{ title: 'Indices', symbols: [{ s: 'FOREXCOM:SPXUSD', d: 'S&P 500' }, { s: 'FOREXCOM:NSXUSD', d: 'Nasdaq 100' }, { s: 'FOREXCOM:DJI', d: 'Dow 30' }] }, { title: 'Stocks', symbols: db.watch.slice(0, 8).map(s => ({ s })) }] }, 520, 'Market overview', 'https://www.tradingview.com/markets/usa/')}
@@ -179,9 +186,16 @@ const pages = {
   },
   portfolio() {
     if (!hasAny()) return `<h1>Portfolio</h1><p class="dim" style="max-width:62ch">Add your holdings from each account to see them as one portfolio. Tickerbook is not linked to your brokers: you bring the holdings in, and prices update by themselves.</p>${part('brokers', 'card')}${db.apiKey ? '' : keyCard()}`;
-    return `<h1 hidden>Portfolio</h1>${part('notice')}<div class="chips" role="group" aria-label="Account"><button data-act="filter" data-b="" aria-pressed="${!filter}">All</button>${BROKERS.map(b => `<button data-act="filter" data-b="${b.id}" aria-pressed="${filter === b.id}">${b.name}</button>`).join('')}</div>
+    return `<h1 hidden>Portfolio</h1>${part('notice')}${chips()}
      <div class="cols"><div>${part('total')}<section><div class="head"><h2>Holdings</h2><button class="link" data-act="edit">Add one</button></div>${part('holdings', 'card')}</section></div>
      <div>${db.apiKey ? '' : keyCard()}<section><h2 style="margin-bottom:10px">Accounts</h2>${part('brokers', 'card')}</section><section><h2 style="margin-bottom:10px">Value over time</h2>${part('history', 'card')}</section></div></div>`;
+  },
+  account(id) {
+    const b = BROKERS.find(x => x.id === id), a = db.accounts[id];
+    if (!a.holdings.length && !a.cash) return `${chips()}<h1>${b.name}</h1><p class="dim" style="max-width:62ch">Nothing is added for ${b.name} yet. Add your holdings to see each ticker, your shares and what they are worth.</p><div><button class="btn" data-act="broker" data-b="${id}">Add holdings</button></div>`;
+    return `${part('notice')}${chips()}<div class="head" style="margin:0"><h1>${b.name}</h1><button class="btn alt" data-act="broker" data-b="${id}">Update</button></div>${db.apiKey ? '' : keyCard()}
+     <div class="cols"><div>${part('total')}<section><div class="head"><h2>Holdings</h2><button class="link" data-act="edit">Add one</button></div>${part('holdings', 'card')}</section></div>
+     <div><section><h2 style="margin-bottom:10px">Value over time</h2>${part('history', 'card')}</section></div></div>`;
   },
   watchlist: () => `<h1>Watchlist</h1>${part('notice')}${db.apiKey ? '' : keyCard()}${part('watch', 'card')}`,
   news() {
@@ -203,14 +217,17 @@ const NAV = [['', 'Markets', '<path d="M4 17l5-6 4 3 7-9M15 5h5v5"/>'], ['portfo
 function show(top = true) {
   const [a = '', b = ''] = location.hash.replace(/^#\/?/, '').split('/');
   let arg = ''; try { arg = toSymbol(decodeURIComponent(b)) || ''; } catch { /* a malformed link opens Markets */ }
-  const page = a === 's' && arg ? 'stock' : ['portfolio', 'watchlist', 'news', 'settings'].includes(a) ? a : 'markets';
+  const broker = a === 'a' && BROKERS.some(x => x.id === b);
+  if (broker) arg = b;
+  const page = broker ? 'account' : a === 's' && arg ? 'stock' : ['portfolio', 'watchlist', 'news', 'settings'].includes(a) ? a : 'markets';
   route = { page, arg };
-  document.title = (page === 'markets' ? '' : (page === 'stock' ? arg : page[0].toUpperCase() + page.slice(1)) + ' · ') + 'Tickerbook';
-  $('#nav').innerHTML = NAV.map(([h, n, p]) => `<a href="#/${h}" ${(h || 'markets') === page ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</a>`).join('');
+  document.title = (page === 'markets' ? '' : (page === 'stock' ? arg : page === 'account' ? brokerName(arg) : page[0].toUpperCase() + page.slice(1)) + ' · ') + 'Tickerbook';
+  $('#nav').innerHTML = NAV.map(([h, n, p]) => `<a href="#/${h}" ${(h || 'markets') === (page === 'account' ? 'portfolio' : page) ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</a>`).join('');
   $('#main').innerHTML = pages[page](arg);
   if (top) scrollTo(0, 0);
+  const chip = $('.chips [aria-current]'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 80; // on a phone the chosen account can start off screen
   const held = [...new Set(allHoldings().map(h => h.symbol))], idx = INDEX.map(i => i[0]);
-  mk.want({ markets: [...idx, ...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: [...held, ...idx], watchlist: [...db.watch, ...idx], stock: [arg, ...idx], news: idx, settings: idx }[page]);
+  mk.want({ markets: [...idx, ...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: [...held, ...idx], account: [...new Set([...(db.accounts[arg]?.holdings || []).map(h => h.symbol), ...held, ...idx])], watchlist: [...db.watch, ...idx], stock: [arg, ...idx], news: idx, settings: idx }[page]);
   redraw();
   if (!db.apiKey) return;
   if (page === 'markets') fill('#news', mk.topNews, n => stories(n.slice(0, 7), true));
@@ -276,7 +293,7 @@ function saveBroker(f) {
 function editSheet(s = '', b = '') {
   const h = b && db.accounts[b].holdings.find(x => x.symbol === s);
   openSheet(`<form id="hform" data-old="${b || ''}">${head(h ? `Edit ${s}` : 'Add shares')}
-   <label class="field"><span>Account</span><select name="broker" ${h ? 'disabled' : ''}>${BROKERS.map(x => `<option value="${x.id}" ${(b || filter) === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
+   <label class="field"><span>Account</span><select name="broker" ${h ? 'disabled' : ''}>${BROKERS.map(x => `<option value="${x.id}" ${(b || only()) === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
    <label class="field"><span>Symbol</span><input name="symbol" value="${esc(s)}" ${s ? 'readonly' : ''} required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="VTI"></label>
    <div class="pair"><label class="field"><span>Shares</span><input name="shares" inputmode="decimal" value="${h ? h.shares : ''}" required></label><label class="field"><span>Average cost</span><input name="avg" inputmode="decimal" value="${h && h.cost !== null ? +(h.cost / h.shares).toFixed(4) : ''}" placeholder="Optional"></label></div>
    <p class="err" role="alert"></p><div class="btns"><button class="btn">Save</button>${h ? `<button type="button" class="btn bad" data-act="remove" data-s="${esc(s)}" data-b="${b}">Remove</button>` : ''}</div></form>`);
@@ -297,7 +314,6 @@ const acts = {
   close: () => sheet.close(),
   broker: d => brokerSheet(d.b),
   edit: d => editSheet(d.s, d.b),
-  filter: d => { filter = d.b || null; document.querySelectorAll('[data-act=filter]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.b || null) === filter)); redraw(); },
   sort: d => { sort = d.k; redraw(); },
   newstab: d => { newsTab = d.k; show(false); },
   watch: (d, el) => { const on = db.watch.includes(d.s); db.watch = on ? db.watch.filter(s => s !== d.s) : [...db.watch, d.s]; el.textContent = on ? 'Watch' : 'Watching'; keep(on ? `${d.s} removed from your watchlist` : `${d.s} added to your watchlist`); },
@@ -313,7 +329,7 @@ document.addEventListener('click', e => {
   if (b) { acts[b.dataset.act](b.dataset, b); return; }
   if (e.target === sheet) sheet.close();
   if (!e.target.closest('#find')) $('#hits').hidden = true;
-  const r = e.target.closest('tr[data-go]');
+  const r = e.target.closest('[data-go]');
   if (r && !e.target.closest('a')) location.hash = r.dataset.go;
 });
 document.addEventListener('submit', async e => {

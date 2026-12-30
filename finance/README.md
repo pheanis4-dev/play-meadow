@@ -12,6 +12,7 @@ Do not put the key or a holdings file in this repository. It is public.
 
 ## How it works
 
+- Choose an account to see its tickers, shares and market value.
 - Brokers are not linked. Update an account here after you buy or sell. Prices update by themselves.
 - Robinhood holdings are worked out from the account activity report, so it must cover the whole life of the account. Other files need a symbol column and a shares or quantity column.
 - Holdings, history and the key are kept in the browser's local storage. The key goes only to Finnhub, together with the symbols being priced.
