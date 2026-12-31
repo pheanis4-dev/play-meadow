@@ -17,7 +17,7 @@ const H = { accounts: [{ account_id: 'a', type: 'investment' }, { account_id: 'b
     { account_id: 'a', security_id: 'k', quantity: 1, cost_basis: null, institution_price: 500, institution_value: 500 }, { account_id: 'a', security_id: 'c', quantity: 25.5, institution_price: 1, institution_value: 25.5 }, { account_id: 'a', security_id: 'x', quantity: 0.1, institution_price: 50000, institution_value: 5000 }, { account_id: 'bank', security_id: 'c', quantity: 9, institution_value: 9 }] };
 
 test('holdings are merged, and cash and crypto kept apart', () => {
-  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, extras: [{ kind: 'crypto', name: 'Bitcoin', amount: 0.1, value: 5000 }], foreign: 0, asOf: '2026-12-29' });
+  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, extras: [{ kind: 'crypto', name: 'Bitcoin', code: 'BTC', amount: 0.1, value: 5000 }], foreign: 0, asOf: '2026-12-29' });
 });
 test('nothing answers without the passcode, and guessing is locked out per address', async () => {
   const { call, calls } = setup(() => [200, {}]);
@@ -114,4 +114,10 @@ test('crypto that a broker files as cash is not cash', () => {
   assert.equal(run({ institution_price: 1, quantity: 2600 }, { ticker_symbol: 'CUR:USD', name: 'U S Dollar' }).cash, 2600);
   assert.equal(run({ institution_price: 1, quantity: 2600 }, { type: 'mutual fund', ticker_symbol: 'SPAXX', name: 'Government Money Market' }).cash, 2600);
   assert.equal(run({ institution_price: 60 }, { type: 'etf', is_cash_equivalent: false, ticker_symbol: 'IBIT', name: 'iShares Bitcoin Trust' }).holdings[0].symbol, 'IBIT');
+});
+test('coins are priced live, and look-alikes and stale prices are ignored', async () => {
+  const { call } = setup(() => []), now = Date.now() / 1000, meta = { BTC: { instrumentType: 'CRYPTOCURRENCY', currency: 'USD', regularMarketPrice: 51000, chartPreviousClose: 50000, regularMarketTime: now }, FUND: { instrumentType: 'ETF', currency: 'USD', regularMarketPrice: 5, regularMarketTime: now }, OLD: { instrumentType: 'CRYPTOCURRENCY', currency: 'USD', regularMarketPrice: 5, regularMarketTime: now - 9e4 } };
+  globalThis.fetch = async u => { const c = /chart\/(\w+)-USD/.exec(u)[1]; return meta[c] ? Response.json({ chart: { result: [{ meta: meta[c] }] } }) : new Response('Not found', { status: 404 }); };
+  assert.deepEqual((await call('/coins', { codes: ['BTC', 'FUND', 'OLD', 'NOPE'] })).body.coins, { BTC: { price: 51000, change: 1000 } });
+  assert.equal((await call('/coins', { codes: ['../x'] })).status, 400); assert.equal((await call('/coins', { codes: ['BTC'] }, { pass: 'no' })).status, 401);
 });

@@ -27,7 +27,7 @@ export function clean(raw) {
       cash: num(a.cash) ?? 0,
       other: num(a.other) ?? 0,
       extras: (Array.isArray(a.extras) ? a.extras : []).filter(e => e && typeof e.name === 'string' && num(e.value) !== null)
-        .map(e => ({ kind: e.kind === 'crypto' ? 'crypto' : 'other', name: e.name.slice(0, 80), amount: num(e.amount) ?? 0, value: e.value })),
+        .map(e => ({ kind: e.kind === 'crypto' ? 'crypto' : 'other', name: e.name.slice(0, 80), code: /^[A-Z0-9]{2,10}$/.test(e.code) ? e.code : '', amount: num(e.amount) ?? 0, value: e.value })),
       auto: a.auto === true,
       asOf: /^\d{4}-\d\d-\d\d$/.test(a.asOf) ? a.asOf : null,
       issue: typeof a.issue === 'string' ? a.issue : null,

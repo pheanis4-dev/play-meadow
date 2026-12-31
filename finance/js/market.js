@@ -71,6 +71,15 @@ export function start(fn) {
   start.status = st;
 }
 export function want(list) { wanted = [...new Set(list)]; pump(); }
+// Crypto the owner holds, priced through their server.
+export async function coins(codes) {
+  if (!db.server || !codes.length || document.hidden) return;
+  try {
+    const r = (await call('/coins', { codes: codes.slice(0, 20) }, db.server, 12000)).coins;
+    for (const [c, q] of Object.entries(r)) if (q.price > 0) quotes['COIN:' + c] = { c: q.price, d: q.change || 0, dp: q.price - q.change > 0 ? q.change / (q.price - q.change) * 100 : 0, at: Date.now() };
+    notify();
+  } catch { /* the last value stays */ }
+}
 export async function tryKey(key) {
   const old = db.apiKey;
   db.apiKey = key;

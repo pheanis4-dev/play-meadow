@@ -114,7 +114,7 @@ live.total = () => {
   const s = sum();
   return `<p class="dim">${only() ? 'Market value' : 'All accounts'}</p><p class="hero">${usd(s.value)}</p><div class="facts"><div><span>Today</span><b class="${tone(s.day)}">${arrow(s.day)}${signed(s.day)} (${pct(s.dayPct)})</b></div>
   ${s.gainPct === null ? '' : `<div><span>Total gain</span><b class="${tone(s.gain)}">${arrow(s.gain)}${signed(s.gain)} (${pct(s.gainPct)})</b></div>`}${s.cash ? `<div><span>Cash</span><b>${usd(s.cash)}</b></div>` : ''}${s.crypto ? `<div><span>Crypto</span><b>${usd(s.crypto)}</b></div>` : ''}${Math.abs(s.other - s.crypto) >= 0.01 ? `<div><span>Bonds, options and other</span><b>${usd(s.other - s.crypto)}</b></div>` : ''}</div>
-  ${s.estimated || s.unknownCost ? `<p class="small dim" style="margin-top:10px">${s.estimated ? `${s.estimated} ${s.estimated === 1 ? 'holding has' : 'holdings have'} no live price, so the last imported price or your cost is used. ` : ''}${s.unknownCost ? `Total gain leaves out ${s.unknownCost} ${s.unknownCost === 1 ? 'holding' : 'holdings'} with no known cost.` : ''}</p>` : ''}`;
+  ${s.estimated || s.unknownCost ? `<p class="small dim" style="margin-top:10px">${s.estimated ? `No live price for ${s.notLive.length > 3 ? `${s.notLive.length} holdings` : esc(s.notLive.join(', '))}, so the last known price or your cost is used. ` : ''}${s.unknownCost ? `Total gain leaves out ${s.unknownCost} ${s.unknownCost === 1 ? 'holding' : 'holdings'} with no known cost.` : ''}</p>` : ''}`;
 };
 live.brokers = () => {
   const s = summarize(db.accounts, Q), on = BROKERS.filter(b => s.byBroker[b.id] > 0);
@@ -128,7 +128,7 @@ live.holdings = () => {
   s.rows.sort((a, b) => by(b) - by(a));
   const th = (k, t) => `<th aria-sort="${sort === k ? 'descending' : 'none'}"><button data-act="sort" data-k="${k}">${t}${sort === k ? ' ↓' : ''}</button></th>`;
   if (only()) {
-    const extra = [...s.extras.map(e => [e.name, e.value, e.amount]), ['Cash', s.cash]].filter(x => x[1]).map(([n, v, q]) => `<tr><td><b>${esc(n)}</b></td><td>${q ? q.toLocaleString('en-US', { maximumFractionDigits: 8 }) : ''}</td><td class="wide"></td><td class="wide"></td><td></td><td>${usd(v)}</td></tr>`).join('');
+    const extra = [...s.extras.map(e => [e.name, e.value, e.amount, e]), ['Cash', s.cash, 0, {}]].filter(x => Math.abs(x[1]) >= 0.005).map(([n, v, q, e]) => `<tr><td colspan="2"><b style="overflow-wrap:anywhere">${esc(n)}</b>${q ? `<small>${q.toLocaleString('en-US', { maximumFractionDigits: 8 })}${e.price ? ` at ${usd(e.price, e.price < 1 ? 4 : 2)}` : ''}</small>` : ''}</td><td class="wide">${e.price ? usd(e.price, e.price < 1 ? 4 : 2) : ''}</td><td class="wide ${tone(e.day ?? 0)}">${e.price ? pct(e.dp) : ''}</td><td></td><td>${usd(v)}</td></tr>`).join('');
     return `<table><thead><tr><th>Ticker</th><th>Shares</th><th class="wide">Price</th><th class="wide">Today</th>${th('gain', 'Gain')}${th('value', 'Market value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a></td><td>${qty(r.shares)}</td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td><td class="wide ${tone(r.day)}">${r.live ? pct(r.dp) : '–'}</td><td class="${tone(r.gain ?? 0)}">${r.gainPct === null ? '–' : pct(r.gainPct)}<small class="${tone(r.gain ?? 0)}">${r.gain === null ? '' : signed(r.gain)}</small></td><td>${usd(r.value)}</td></tr>`).join('')}${extra}</tbody></table>`;
   }
   return `<table><thead><tr><th>Holding</th><th class="wide">Price</th>${th('day', 'Today')}${th('gain', 'Gain')}${th('value', 'Value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a><small><span class="dots">${r.brokers.map(b => `<i class="dot" style="background:var(--${b})" role="img" aria-label="${brokerName(b)}" title="${brokerName(b)}"></i>`).join('')}</span>${qty(r.shares)} sh</small></td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td>
@@ -414,6 +414,7 @@ async function watchJoin(id, box) {
 }
 async function syncNow() {
   const ok = await sy.sync();
+  priceCoins();
   if (route.page === 'portfolio' || route.page === 'account') show(false); else redraw();
   snapshot();
   return ok;
@@ -582,6 +583,8 @@ $('#tape').innerHTML = `<iframe title="S&amp;P 500, Dow, Nasdaq 100, bitcoin and
 mk.start(refresh);
 show();
 // Brokers' figures change about once a day, so every half hour is plenty.
+const priceCoins = () => mk.coins([...new Set(BROKERS.flatMap(b => (db.accounts[b.id].extras || []).filter(e => e.kind === 'crypto' && e.code && e.amount > 0).map(e => e.code)))]);
+priceCoins(); setInterval(priceCoins, 60000); document.addEventListener('visibilitychange', priceCoins);
 const autoSync = () => { if (db.server && !document.hidden && !sheet.open && Date.now() - sy.state.at > 30 * 60000) syncNow(); };
 autoSync(); setInterval(autoSync, 60000); document.addEventListener('visibilitychange', autoSync);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

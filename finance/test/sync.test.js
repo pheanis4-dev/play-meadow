@@ -20,3 +20,10 @@ test('bad data from a server is dropped, not shown', () => {
   apply({ m1: { holdings: [{ symbol: '<img src=x>', shares: 1 }, { symbol: 'VTI', shares: '9' }, { symbol: 'VOO', shares: 1, cost: null, price: 5 }], cash: '<b>', other: null, asOf: '<i>' } });
   const a = db.accounts.m1; assert.deepEqual(a.holdings.map(h => h.symbol), ['VOO']); assert.equal(a.cash, 0); assert.equal(a.asOf, null);
 });
+test('bitcoin follows its live price, unless that price makes no sense', () => {
+  apply({ m1: { holdings: [], cash: 2.58, other: 2677.74, extras: [{ kind: 'crypto', name: 'Bitcoin', code: 'BTC', amount: 0.05253601, value: 2677.74 }], asOf: '2026-12-30' } });
+  const at = q => summarize(db.accounts, q, 'm1');
+  const s = at({ 'COIN:BTC': { c: 52000, d: 1000, dp: 1.96 } });
+  assert.ok(Math.abs(s.crypto - 2731.87) < 0.01); assert.ok(Math.abs(s.value - 2734.45) < 0.01); assert.ok(Math.abs(s.day - 52.54) < 0.01); assert.equal(s.cash, 2.58);
+  assert.equal(at({}).crypto, 2677.74); assert.equal(at({ 'COIN:BTC': { c: 3, d: 0 } }).crypto, 2677.74);
+});
