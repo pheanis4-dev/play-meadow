@@ -55,9 +55,9 @@ function stories(list, lead) {
   for (const n of list) uses[pic(n)] = (uses[pic(n)] || 0) + 1;
   return list.map((n, i) => {
     // A picture shared by several stories is the publisher's stock logo, not a picture of the story.
-    const u = web(n.url), img = uses[pic(n)] < 3 ? pic(n) : '';
+    const u = web(n.url), big = uses[pic(n)] < 3 ? pic(n) : '', img = lead && !i ? big : big && (web(n.thumb) || big);
     if (!u) return '';
-    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div><span class="pic" aria-hidden="true"><i>${esc(n.source)}</i>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</span></a>`;
+    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${n.tags ? `<b class="tag">${esc(n.tags.slice(0, 4).join(', '))}</b> ` : ''}${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div><span class="pic" aria-hidden="true"><i>${esc(n.source)}</i>${img ? `<img src="${esc(img)}" ${img === big && web(n.thumb) ? `data-small="${esc(web(n.thumb))}"` : ''} alt="" loading="lazy">` : ''}</span></a>`;
   }).join('');
 }
 const newest = list => { const seen = new Set(); return [...list].sort((a, b) => b.datetime - a.datetime).filter(n => web(n.url) && !seen.has(n.headline) && seen.add(n.headline)); };
@@ -301,7 +301,7 @@ const pages = {
      <div class="cols"><div>${part('total')}<section><div class="head"><h2>Holdings</h2>${a.auto ? '' : '<button class="link" data-act="edit">Add one</button>'}</div>${part('holdings', 'card')}</section></div>
      <div><section><h2 style="margin-bottom:10px">Value over time</h2>${part('history', 'card')}</section></div></div>`;
   },
-  watchlist: () => `<h1>Watchlist</h1>${part('notice')}${db.apiKey ? '' : keyCard()}${part('watch', 'card')}`,
+  watchlist: () => `<h1>Watchlist</h1>${part('notice')}${db.apiKey ? '' : keyCard()}${part('watch', 'card')}${db.apiKey ? '<section><h2 style="margin-bottom:10px">Latest on your watchlist</h2><div class="card" id="news"><p class="empty">Loading stories</p></div></section>' : ''}`,
   news() {
     if (!db.apiKey) return `<h1>News</h1>${frame('timeline', { feedMode: 'market', market: 'stock', displayMode: 'regular' }, 620, 'Top stories', 'https://www.tradingview.com/news/')}${keyCard()}`;
     return `<h1>News</h1><div class="chips" role="group" aria-label="News"><button data-act="newstab" data-k="top" aria-pressed="${newsTab === 'top'}">Top stories</button><button data-act="newstab" data-k="mine" aria-pressed="${newsTab === 'mine'}">My holdings</button></div><div class="card" id="news" style="max-width:760px"><p class="empty">Loading headlines</p></div>`;
@@ -343,6 +343,7 @@ function show(top = true) {
   if (!db.apiKey) return;
   if (page === 'markets') fill('#news', mk.topNews, headlines);
   if (page === 'news') fill('#news', newsTab === 'top' ? mk.topNews : mine, n => stories(n.slice(0, 40), newsTab === 'top'));
+  if (page === 'watchlist') watchNews();
   if (page === 'stock') {
     loadStock(arg);
     fill('#news', () => mk.companyNews(arg), n => about(arg, n));
@@ -350,13 +351,18 @@ function show(top = true) {
   }
 }
 const usd2 = v => usd(v);
-async function mine() {
-  const top = summarize(db.accounts, Q).rows.slice(0, 8).map(r => r.symbol);
+function watchNews() {
+  fill('#news', () => gather(db.watch.slice(0, 15), 3), n => (!db.watch.length ? '<p class="empty">Stories appear here once you are watching a stock.</p>' : n.length ? stories(n.slice(0, 24)) : '<p class="empty">No stories about these stocks in the last week.</p>'));
+}
+const mine = () => gather(summarize(db.accounts, Q).rows.slice(0, 8).map(r => r.symbol), 8);
+// A few of the newest stories for each stock, newest first. A story about several of them is listed once, with all their tickers.
+async function gather(top, each) {
   if (!top.length) return [];
   const got = await Promise.allSettled(top.map(mk.companyNews));
   if (got.every(g => g.status === 'rejected')) throw got[0].reason;
-  const seen = new Set();
-  return got.flatMap((g, i) => (g.value || []).slice(0, 8).map(n => ({ ...n, source: `${top[i]}, ${n.source}` }))).filter(n => !seen.has(n.url) && seen.add(n.url)).sort((a, b) => b.datetime - a.datetime);
+  const by = new Map();
+  got.forEach((g, i) => newest(g.value || []).slice(0, each).forEach(n => { const o = by.get(n.headline); if (o) o.tags.push(top[i]); else by.set(n.headline, { ...n, tags: [top[i]] }); }));
+  return [...by.values()].sort((a, b) => b.datetime - a.datetime);
 }
 
 // ---- sheets ----
@@ -470,7 +476,7 @@ const acts = {
   drophist: () => { db.histKey = ''; keep('History key removed'); show(false); },
   newstab: d => { newsTab = d.k; show(false); },
   watch: (d, el) => { const on = db.watch.includes(d.s); db.watch = on ? db.watch.filter(s => s !== d.s) : [...db.watch, d.s]; if (!el.closest('[data-live]')) el.textContent = on ? 'Watch' : 'Watching'; redraw(); keep(on ? `${d.s} removed from your watchlist` : `${d.s} added to your watchlist`); },
-  unwatch: d => { db.watch = db.watch.filter(s => s !== d.s); keep(`${d.s} removed`); redraw(); },
+  unwatch: d => { db.watch = db.watch.filter(s => s !== d.s); keep(`${d.s} removed`); redraw(); if (route.page === 'watchlist' && db.apiKey) watchNews(); },
   remove: d => { const a = db.accounts[d.b]; a.holdings = a.holdings.filter(h => h.symbol !== d.s); a.updated = Date.now(); sheet.close(); keep(`${d.s} removed`); show(false); snapshot(); },
   clear: d => { if (!confirm(`Clear all ${brokerName(d.b)} holdings and cash from this app?`)) return; db.accounts[d.b] = { holdings: [], cash: 0, other: 0, updated: null, auto: false, asOf: null, issue: null }; sheet.close(); keep(`${brokerName(d.b)} cleared`); show(false); snapshot(); },
   dropkey: () => { db.apiKey = ''; mk.state.problem = null; mk.state.open = null; keep('Price key removed'); show(false); },
@@ -498,7 +504,11 @@ document.addEventListener('submit', async e => {
     if (!pass) { err.textContent = 'Enter the passcode you made.'; return; }
     b.disabled = true; err.textContent = '';
     try { const r = await sy.call('/sync', {}, { url, pass }); db.server = { url, pass }; sy.state.problem = null; sy.state.at = Date.now(); sy.apply(r.brokers); keep('Automatic updates are on'); location.hash = '#/portfolio'; }
-    catch (x) { err.textContent = sy.words(x.message); b.disabled = false; }
+    catch (x) {
+      // The passcode was accepted, so headlines already work. Only the brokers wait for the Plaid keys.
+      if (x.message.startsWith('no-plaid')) { db.server = { url, pass }; keep('Server saved'); }
+      err.textContent = sy.words(x.message); b.disabled = false;
+    }
     return;
   }
   if (f.id === 'histform') {
@@ -564,7 +574,7 @@ document.addEventListener('focusout', () => { tip.hidden = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!sheet.open && route.page !== 'settings') show(false); });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(redraw, 150); });
 // The publisher's name sits behind each picture and shows whenever the picture is missing, slow, refused or a tracking dot.
-function noPicture(img) { img.closest('.story').classList.remove('lead'); img.remove(); }
+function noPicture(img) { const s = img.dataset.small; img.closest('.story').classList.remove('lead'); if (s && s !== img.src) { delete img.dataset.small; img.src = s; } else img.remove(); }
 document.addEventListener('error', e => { if (e.target.matches?.('.story img')) noPicture(e.target); }, true);
 document.addEventListener('load', e => { const i = e.target; if (i.matches?.('.story img')) { if (i.naturalWidth < 60 || i.naturalHeight < 40) noPicture(i); else i.classList.add('ok'); } }, true);
 

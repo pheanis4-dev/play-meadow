@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Vault, simplify, visitor } from '../src/index.js';
+import worker, { Vault, simplify, visitor, tidyNews } from '../src/index.js';
 
 const APP = 'https://app.test', PASS = 'correct horse battery';
 function setup(plaid, extra = {}) {
@@ -36,7 +36,11 @@ test('switching IPv6 addresses does not avoid the lockout', async () => {
 test('oversized requests are refused', async () => { assert.equal((await setup(() => []).call('/connect', { broker: 'x'.repeat(3000) })).status, 413); });
 test('other websites, missing keys and short passcodes are refused', async () => {
   assert.equal((await setup(() => []).call('/sync', {}, { origin: 'https://evil.test' })).status, 403);
-  assert.equal((await setup(() => [], { PLAID_SECRET: '' }).call('/sync')).body.error, 'setup');
+  assert.equal((await setup(() => [], { PLAID_SECRET: '' }).call('/sync')).body.error, 'no-plaid-secret');
+  assert.equal((await setup(() => [], { PLAID_CLIENT_ID: ' ' }).call('/sync')).body.error, 'no-plaid-id');
+  assert.equal((await setup(() => [], { PASSCODE: '' }).call('/sync')).body.error, 'no-passcode');
+  assert.equal((await setup(() => [], { PLAID_SECRET: '' }).call('/sync', {}, { pass: 'wrong' })).body.error, 'passcode');
+  assert.equal((await setup(() => [], { PASSCODE: PASS + '\n' }).call('/sync')).status, 200);
   assert.equal((await setup(() => [], { PASSCODE: 'short' }).call('/sync', {}, { pass: 'short' })).body.error, 'short-passcode');
   assert.equal((await setup(() => []).call('/sync', {}, { method: 'OPTIONS' })).status, 204);
   assert.equal((await setup(() => []).call('/connect', { broker: '__proto__' })).status, 400);
@@ -75,4 +79,23 @@ test('a failed removal keeps the connection on record', async () => {
   const { call, m } = setup(() => [500, { error_code: 'INTERNAL_SERVER_ERROR' }]);
   m.set('item:m1', { token: 't' });
   assert.equal((await call('/disconnect', { broker: 'm1' })).status, 502); assert.ok(m.has('item:m1'));
+});
+test('headlines carry pictures, are remembered, and need the passcode', async () => {
+  const { call } = setup(() => []); let n = 0;
+  globalThis.fetch = async () => { n++; return Response.json({ news: [{ title: 'A', link: 'https://x.test/a', publisher: 'P', providerPublishTime: 5, thumbnail: { resolutions: [{ url: 'https://i.test/s', width: 140 }, { url: 'https://i.test/b', width: 1400 }] } }, { title: 'B', link: 'https://x.test/b', providerPublishTime: 9 }] }); };
+  const r = await call('/news'); assert.deepEqual(r.body.news.map(x => [x.headline, x.image, x.thumb]), [['B', '', ''], ['A', 'https://i.test/b', 'https://i.test/s']]);
+  await call('/news'); assert.equal(n, 3);
+  assert.equal((await call('/news', { symbol: 'x&y' })).status, 400);
+  assert.equal((await call('/news', {}, { pass: 'wrong' })).status, 401);
+  globalThis.fetch = async () => new Response('no', { status: 429 });
+  assert.equal((await call('/news', { symbol: 'NVDA' })).body.error, 'news');
+  assert.deepEqual(tidyNews([{ title: 5 }, {}]), []);
+});
+test("a stock's page gets stories about that stock", async () => {
+  const { call } = setup(() => []), n = (title, relatedTickers) => ({ title, link: 'https://x.test/' + title, providerPublishTime: 5, relatedTickers });
+  globalThis.fetch = async () => Response.json({ news: [n('own', ['BRK-B', 'AAPL']), n('other', ['AKAM']), n('none')] });
+  assert.deepEqual((await call('/news', { symbol: 'BRK.B' })).body.news.map(x => x.headline), ['own']);
+  assert.equal((await call('/news')).body.news.length, 3);
+  globalThis.fetch = async () => Response.json({ news: [n('1', ['T']), n('2', ['A', 'T']), n('3', ['A', 'B', 'T']), n('far', ['A', 'B', 'C', 'T'])] });
+  assert.deepEqual((await call('/news', { symbol: 'T' })).body.news.map(x => x.headline), ['1', '2', '3']);
 });

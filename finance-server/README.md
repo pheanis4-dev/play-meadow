@@ -23,6 +23,7 @@ Never put the Plaid secret or the passcode in a file, a chat or a GitHub page.
 - Plaid checks most brokers about once a day, usually overnight. Tickerbook updates prices itself.
 - Crypto, options and bonds are added up as one amount, not listed.
 - Accounts held in a currency other than US dollars are left out.
+- The server also fetches headlines with pictures from Yahoo Finance. That feed is unofficial and can stop working; Tickerbook then uses Finnhub's.
 - To stop completely, disconnect each broker in Tickerbook, then delete the server in Cloudflare.
 
 ## What it keeps

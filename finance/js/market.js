@@ -1,5 +1,6 @@
 // Prices, company facts and headlines from Finnhub, kept under its free limit of 60 calls a minute.
 import { db } from './store.js';
+import { call } from './sync.js';
 
 const LIMIT = 55, QK = 'tickerbook-quotes';
 export const quotes = (() => { try { return JSON.parse(localStorage.getItem(QK)) || {}; } catch { return {}; } })();
@@ -78,8 +79,20 @@ export async function tryKey(key) {
 }
 
 const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
-export const topNews = () => cached('news', { category: 'general' }, 5);
-export const companyNews = s => cached('company-news', { symbol: s, from: day(7), to: day(0) }, 15);
+// The owner's server has a feed with more pictures. Finnhub fills in when it is missing, short or not set up.
+const pictured = new Map();
+async function news(symbol, finnhub) {
+  let list = [];
+  if (db.server) {
+    const k = symbol || '', m = pictured.get(k);
+    if (m && Date.now() - m.t < 5 * 60000) list = m.list;
+    else try { list = (await call('/news', symbol ? { symbol } : {}, db.server, 12000)).news.filter(n => !symbol || Date.now() / 1000 - n.datetime < 7 * 86400); pictured.set(k, { t: Date.now(), list }); } catch { /* Finnhub below */ }
+  }
+  if (list.length >= 6) return list;
+  try { return [...list, ...await finnhub()]; } catch (e) { if (list.length) return list; throw e; }
+}
+export const topNews = () => news('', () => cached('news', { category: 'general' }, 5));
+export const companyNews = s => news(s, () => cached('company-news', { symbol: s, from: day(7), to: day(0) }, 15));
 export const profile = s => cached('stock/profile2', { symbol: s }, 1440);
 export const metrics = s => cached('stock/metric', { symbol: s, metric: 'all' }, 240);
 // Twelve Data's symbol search needs no key and covers stocks, ETFs and mutual funds.
