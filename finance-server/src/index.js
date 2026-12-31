@@ -28,11 +28,20 @@ export default {
     if (env.PASSCODE.length < MIN_PASSCODE) return reply({ error: 'short-passcode' }, 503);
     // One object holds everything, so two requests can never create two connections at once.
     const vault = env.VAULT.get(env.VAULT.idFromName('owner'));
+    if (!(Number(req.headers.get('Content-Length')) <= 2000)) return reply({ error: 'bad-request' }, 413);
     const body = (await req.text()).slice(0, 2000);
     const r = await vault.fetch('https://vault' + url.pathname, { method: 'POST', body, headers: { authorization: req.headers.get('Authorization') || '', 'x-ip': req.headers.get('CF-Connecting-IP') || 'unknown', 'x-done': url.origin + '/done' } });
     return reply(await r.json(), r.status);
   },
 };
+
+// One home or phone line owns a whole block of IPv6 addresses, so the block counts as one visitor.
+export function visitor(ip) {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [a, b] = ip.toLowerCase().split('::'), head = a ? a.split(':') : [], tail = b ? b.split(':') : [];
+  const all = b === undefined ? head : [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+  return all.slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
 
 export class Vault {
   constructor(state, env) { this.db = state.storage; this.env = env; this.line = Promise.resolve(); }
@@ -63,7 +72,7 @@ export class Vault {
   }
 
   async admit(req) {
-    const key = 'fail:' + req.headers.get('x-ip'), now = Date.now();
+    const key = 'fail:' + visitor(req.headers.get('x-ip')), now = Date.now();
     let f = await this.db.get(key);
     if (f && now - f.t > WINDOW) f = null;
     if (f?.n >= TRIES) throw new Problem('locked', 429);

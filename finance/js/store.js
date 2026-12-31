@@ -1,4 +1,4 @@
-// Everything personal lives here, in this browser's localStorage. Nothing is sent to a server of ours.
+// Everything personal lives here, in this browser's localStorage. Holdings leave it only through the owner's own server, if they set one up.
 export const BROKERS = [
   { id: 'm1', name: 'M1 Finance', how: 'On the M1 website, open your Invest account, go to Holdings and download your open tax lots as a CSV. Choose that file here. Rows for the same stock are added together.' },
   { id: 'robinhood', name: 'Robinhood', how: 'On the Robinhood website, open Account, then Reports and statements, and generate an account activity report. Start it on the day you opened the account: your shares are worked out from every buy and sell, so a shorter report gives wrong totals.' },
@@ -27,7 +27,7 @@ export function clean(raw) {
       cash: num(a.cash) ?? 0,
       other: num(a.other) ?? 0,
       auto: a.auto === true,
-      asOf: typeof a.asOf === 'string' ? a.asOf : null,
+      asOf: /^\d{4}-\d\d-\d\d$/.test(a.asOf) ? a.asOf : null,
       issue: typeof a.issue === 'string' ? a.issue : null,
       updated: num(a.updated),
       holdings: (Array.isArray(a.holdings) ? a.holdings : [])
