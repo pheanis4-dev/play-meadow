@@ -15,16 +15,19 @@ async function same(a, b) {
 
 const DONE = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tickerbook</title><style>body{font:18px/1.5 system-ui,sans-serif;margin:18vh auto;max-width:22em;padding:0 20px;color:#14201d}</style><h1>All done here</h1><p>Close this page and go back to Tickerbook. Your holdings will appear there.</p></html>`;
 
+// Pasted keys often carry a stray space or line break.
+const tidy = env => ({ ...env, PASSCODE: (env.PASSCODE || '').trim(), PLAID_CLIENT_ID: (env.PLAID_CLIENT_ID || '').trim(), PLAID_SECRET: (env.PLAID_SECRET || '').trim() });
+
 export default {
-  async fetch(req, env) {
-    const url = new URL(req.url), origin = req.headers.get('Origin');
+  async fetch(req, raw) {
+    const env = tidy(raw), url = new URL(req.url), origin = req.headers.get('Origin');
     if (url.pathname === '/done') return new Response(DONE, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } });
     const cors = { 'access-control-allow-origin': env.APP_ORIGIN, vary: 'Origin', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     const reply = (body, status = 200) => Response.json(body, { status, headers: cors });
     if (origin !== env.APP_ORIGIN) return reply({ error: 'origin' }, 403);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '86400' } });
     if (req.method !== 'POST') return reply({ error: 'method' }, 405);
-    if (!env.PASSCODE || !env.PLAID_CLIENT_ID || !env.PLAID_SECRET) return reply({ error: 'setup' }, 503);
+    if (!env.PASSCODE) return reply({ error: 'no-passcode' }, 503);
     if (env.PASSCODE.length < MIN_PASSCODE) return reply({ error: 'short-passcode' }, 503);
     // One object holds everything, so two requests can never create two connections at once.
     const vault = env.VAULT.get(env.VAULT.idFromName('owner'));
@@ -44,10 +47,11 @@ export function visitor(ip) {
 }
 
 export class Vault {
-  constructor(state, env) { this.db = state.storage; this.env = env; this.line = Promise.resolve(); }
+  constructor(state, env) { this.db = state.storage; this.env = tidy(env); this.news = new Map(); this.line = Promise.resolve(); }
 
-  // Requests run one at a time.
+  // Requests run one at a time, except headlines, which should not wait for a broker.
   fetch(req) {
+    if (new URL(req.url).pathname === '/news') return this.handle(req);
     const run = this.line.then(() => this.handle(req));
     this.line = run.catch(() => {});
     return run;
@@ -59,6 +63,9 @@ export class Vault {
       let b = {};
       try { b = JSON.parse(await req.text() || '{}'); } catch { throw new Problem('bad-request'); }
       const path = new URL(req.url).pathname, id = b.broker;
+      if (path === '/news') return Response.json({ news: await this.headlines(b.symbol) });
+      if (!this.env.PLAID_CLIENT_ID) throw new Problem('no-plaid-id', 503);
+      if (!this.env.PLAID_SECRET) throw new Problem('no-plaid-secret', 503);
       if (path === '/sync') return Response.json(await this.sync());
       if (!Object.hasOwn(BROKERS, id ?? '')) throw new Problem('bad-request');
       if (path === '/connect') return Response.json(await this.connect(id, req.headers.get('x-done')));
@@ -91,6 +98,23 @@ export class Vault {
     if (r.ok) return j;
     console.error('plaid', path, j.error_type, j.error_code, j.request_id);
     throw new Problem('plaid:' + (j.error_code || 'UNKNOWN'), 502);
+  }
+
+  // Yahoo Finance's feed carries a picture with most stories. It is not an official service, so the app falls back to Finnhub without it.
+  async headlines(symbol) {
+    if (symbol !== undefined && !/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol)) throw new Problem('bad-request');
+    const key = symbol || '', hit = this.news.get(key);
+    if (hit && Date.now() - hit.at < 5 * 60e3) return hit.list;
+    const got = await Promise.allSettled((symbol ? [symbol.replace('.', '-')] : ['^GSPC', '^DJI', '^IXIC']).map(async q => {
+      const r = await fetch('https://query1.finance.yahoo.com/v1/finance/search?' + new URLSearchParams({ q, newsCount: 20, quotesCount: 0 }), { headers: { 'user-agent': 'Tickerbook' }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return (await r.json()).news || [];
+    }));
+    if (got.every(g => g.status === 'rejected')) { console.error('news', got[0].reason?.message); throw new Problem('news', 502); }
+    const list = tidyNews(got.flatMap(g => g.value || []));
+    if (this.news.size > 100) this.news.clear();
+    this.news.set(key, { at: Date.now(), list });
+    return list;
   }
 
   async connect(id, done) {
@@ -148,6 +172,14 @@ export class Vault {
     }));
     return { brokers: out };
   }
+}
+
+export function tidyNews(raw) {
+  const seen = new Set(), text = v => (typeof v === 'string' ? v : '');
+  return raw.filter(n => text(n.title) && text(n.link) && n.providerPublishTime > 0 && !seen.has(n.title) && seen.add(n.title)).map(n => {
+    const pics = (n.thumbnail?.resolutions || []).filter(p => text(p.url)).sort((a, b) => b.width - a.width);
+    return { headline: n.title, source: text(n.publisher), url: n.link, datetime: n.providerPublishTime, image: pics[0]?.url || '', thumb: pics.at(-1)?.url || '' };
+  }).sort((a, b) => b.datetime - a.datetime);
 }
 
 // Plaid's answer, reduced to what the app shows. Account names and numbers are dropped.

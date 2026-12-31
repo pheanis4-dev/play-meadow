@@ -55,9 +55,9 @@ function stories(list, lead) {
   for (const n of list) uses[pic(n)] = (uses[pic(n)] || 0) + 1;
   return list.map((n, i) => {
     // A picture shared by several stories is the publisher's stock logo, not a picture of the story.
-    const u = web(n.url), img = uses[pic(n)] < 3 ? pic(n) : '';
+    const u = web(n.url), big = uses[pic(n)] < 3 ? pic(n) : '', img = lead && !i ? big : big && (web(n.thumb) || big);
     if (!u) return '';
-    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div><span class="pic" aria-hidden="true"><i>${esc(n.source)}</i>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</span></a>`;
+    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div><span class="pic" aria-hidden="true"><i>${esc(n.source)}</i>${img ? `<img src="${esc(img)}" ${img === big && web(n.thumb) ? `data-small="${esc(web(n.thumb))}"` : ''} alt="" loading="lazy">` : ''}</span></a>`;
   }).join('');
 }
 const newest = list => { const seen = new Set(); return [...list].sort((a, b) => b.datetime - a.datetime).filter(n => web(n.url) && !seen.has(n.headline) && seen.add(n.headline)); };
@@ -498,7 +498,11 @@ document.addEventListener('submit', async e => {
     if (!pass) { err.textContent = 'Enter the passcode you made.'; return; }
     b.disabled = true; err.textContent = '';
     try { const r = await sy.call('/sync', {}, { url, pass }); db.server = { url, pass }; sy.state.problem = null; sy.state.at = Date.now(); sy.apply(r.brokers); keep('Automatic updates are on'); location.hash = '#/portfolio'; }
-    catch (x) { err.textContent = sy.words(x.message); b.disabled = false; }
+    catch (x) {
+      // The passcode was accepted, so headlines already work. Only the brokers wait for the Plaid keys.
+      if (x.message.startsWith('no-plaid')) { db.server = { url, pass }; keep('Server saved'); }
+      err.textContent = sy.words(x.message); b.disabled = false;
+    }
     return;
   }
   if (f.id === 'histform') {
@@ -564,7 +568,7 @@ document.addEventListener('focusout', () => { tip.hidden = true; });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!sheet.open && route.page !== 'settings') show(false); });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(redraw, 150); });
 // The publisher's name sits behind each picture and shows whenever the picture is missing, slow, refused or a tracking dot.
-function noPicture(img) { img.closest('.story').classList.remove('lead'); img.remove(); }
+function noPicture(img) { const s = img.dataset.small; img.closest('.story').classList.remove('lead'); if (s && s !== img.src) { delete img.dataset.small; img.src = s; } else img.remove(); }
 document.addEventListener('error', e => { if (e.target.matches?.('.story img')) noPicture(e.target); }, true);
 document.addEventListener('load', e => { const i = e.target; if (i.matches?.('.story img')) { if (i.naturalWidth < 60 || i.naturalHeight < 40) noPicture(i); else i.classList.add('ok'); } }, true);
 
