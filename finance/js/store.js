@@ -8,7 +8,7 @@ export const BROKERS = [
 export const brokerName = id => BROKERS.find(b => b.id === id)?.name || id;
 
 const KEY = 'tickerbook-1';
-const blank = () => ({ server: null, apiKey: '', histKey: '', accounts: Object.fromEntries(BROKERS.map(b => [b.id, { holdings: [], cash: 0, other: 0, extras: [], updated: null, auto: false, asOf: null, issue: null }])), watch: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'JPM'], history: {} });
+const blank = () => ({ server: null, apiKey: '', histKey: '', accounts: Object.fromEntries(BROKERS.map(b => [b.id, { holdings: [], cash: 0, other: 0, extras: [], cashItems: [], relabel: {}, updated: null, auto: false, asOf: null, issue: null }])), watch: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'JPM'], history: {} });
 
 const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
 const SYM = /^[A-Z][A-Z0-9.:]{0,19}$/;
@@ -28,6 +28,9 @@ export function clean(raw) {
       other: num(a.other) ?? 0,
       extras: (Array.isArray(a.extras) ? a.extras : []).filter(e => e && typeof e.name === 'string' && num(e.value) !== null)
         .map(e => ({ kind: e.kind === 'crypto' ? 'crypto' : 'other', name: e.name.slice(0, 80), amount: num(e.amount) ?? 0, value: e.value })),
+      cashItems: (Array.isArray(a.cashItems) ? a.cashItems : []).filter(c => c && typeof c.key === 'string' && num(c.value) !== null)
+        .map(c => ({ ...Object.fromEntries(['key', 'name', 'ticker', 'type', 'account', 'accountType'].map(k => [k, String(c[k] ?? '').slice(0, 260)])), price: num(c.price), value: c.value })),
+      relabel: Object.fromEntries(Object.entries(a.relabel && typeof a.relabel === 'object' ? a.relabel : {}).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, v.slice(0, 40)])),
       auto: a.auto === true,
       asOf: /^\d{4}-\d\d-\d\d$/.test(a.asOf) ? a.asOf : null,
       issue: typeof a.issue === 'string' ? a.issue : null,

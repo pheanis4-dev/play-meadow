@@ -17,7 +17,7 @@ const H = { accounts: [{ account_id: 'a', type: 'investment' }, { account_id: 'b
     { account_id: 'a', security_id: 'k', quantity: 1, cost_basis: null, institution_price: 500, institution_value: 500 }, { account_id: 'a', security_id: 'c', quantity: 25.5, institution_price: 1, institution_value: 25.5 }, { account_id: 'a', security_id: 'x', quantity: 0.1, institution_price: 50000, institution_value: 5000 }, { account_id: 'bank', security_id: 'c', quantity: 9, institution_value: 9 }] };
 
 test('holdings are merged, and cash and crypto kept apart', () => {
-  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, extras: [{ kind: 'crypto', name: 'Bitcoin', amount: 0.1, value: 5000 }], foreign: 0, asOf: '2026-12-29' });
+  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, extras: [{ kind: 'crypto', name: 'Bitcoin', amount: 0.1, value: 5000 }], cashItems: [{ key: '||CUR:USD', name: '', ticker: 'CUR:USD', type: 'cash', account: '', accountType: '', price: 1, value: 25.5 }], foreign: 0, asOf: '2026-12-29' });
 });
 test('nothing answers without the passcode, and guessing is locked out per address', async () => {
   const { call, calls } = setup(() => [200, {}]);

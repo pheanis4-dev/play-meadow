@@ -9,8 +9,11 @@ export function summarize(accounts, quotes, only = null) {
   for (const id of ids) {
     const a = accounts[id];
     byBroker[id] = a.cash + (a.other || 0);
+    // What the owner says is crypto, though the broker calls it cash.
+    const moved = (a.cashItems || []).filter(c => a.relabel?.[c.key]), sum = moved.reduce((t, c) => t + c.value, 0);
+    extras.push(...moved.map(c => ({ kind: 'crypto', name: a.relabel[c.key], amount: 0, value: c.value })));
     extras.push(...(a.extras?.length ? a.extras : a.other ? [{ kind: 'other', name: 'Other', amount: 0, value: a.other }] : []));
-    cash += a.cash; other += a.other || 0; value += byBroker[id];
+    cash += Math.round((a.cash - sum) * 100) / 100; other += (a.other || 0) + sum; value += byBroker[id];
     for (const h of a.holdings) {
       const q = quotes[h.symbol], live = q?.c > 0;
       const price = live ? q.c : h.price ?? (h.cost !== null ? h.cost / h.shares : 0);

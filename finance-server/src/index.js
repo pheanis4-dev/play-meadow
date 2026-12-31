@@ -193,7 +193,7 @@ export function tidyNews(raw) {
   }).sort((a, b) => b.datetime - a.datetime);
 }
 
-// Plaid's answer, reduced to what the app shows. Account names and numbers are dropped.
+// Plaid's answer, reduced to what the app shows. Account numbers are dropped. Account names go along only with cash, so the owner can tell what it is.
 // Some brokers file crypto as cash. A dollar is worth a dollar and is called one, so anything else is not cash.
 const COIN = /\b(bitcoin|btc|ethereum|ether|eth|dogecoin|doge|solana|sol|litecoin|ltc|cardano|ada|xrp|shiba inu|avalanche|chainlink|stellar|polkadot|uniswap|usdc|usd coin|tether|crypto\w*)\b/i;
 function isCrypto(h, s, a) {
@@ -212,7 +212,7 @@ function label(h, s, coin) {
 
 export function simplify(r) {
   const accounts = new Map(r.accounts.filter(a => a.type === 'investment').map(a => [a.account_id, a])), sec = new Map(r.securities.map(s => [s.security_id, s]));
-  const by = new Map(), extras = new Map();
+  const by = new Map(), extras = new Map(), money = new Map();
   const extra = (kind, name, h, value) => { const k = kind + name, e = extras.get(k); if (e) { e.amount += h.quantity || 0; e.value += value; } else extras.set(k, { kind, name: name.slice(0, 80), amount: h.quantity || 0, value }); };
   let cash = 0, other = 0, foreign = 0, asOf = null;
   for (const h of r.holdings) {
@@ -221,7 +221,13 @@ export function simplify(r) {
     if (h.iso_currency_code && h.iso_currency_code !== 'USD') { foreign++; continue; }
     if (h.institution_price_as_of && (!asOf || h.institution_price_as_of > asOf)) asOf = h.institution_price_as_of;
     if (isCrypto(h, s, accounts.get(h.account_id))) { other += value; extra('crypto', label(h, s, true), h, value); continue; }
-    if (s.type === 'cash' || (s.is_cash_equivalent && s.type !== 'etf' && s.type !== 'equity')) { cash += value; continue; } // money market funds count as cash, but short-term bond ETFs do not
+    if (s.type === 'cash' || (s.is_cash_equivalent && s.type !== 'etf' && s.type !== 'equity')) {
+      cash += value;
+      const text = v => String(v || '').slice(0, 80), a = accounts.get(h.account_id), i = { name: text(s.name), ticker: text(s.ticker_symbol), type: text(s.type), account: text(a.name), accountType: text(a.subtype), price: h.institution_price ?? null };
+      const key = [i.account, i.accountType, i.ticker || i.name].join('|'), e = money.get(key);
+      if (e) e.value += value; else money.set(key, { key, ...i, value });
+      continue;
+    } // money market funds count as cash, but short-term bond ETFs do not
     const symbol = (s.ticker_symbol || '').toUpperCase().trim().replace(/[-/ ]([A-Z])$/, '.$1');
     // Crypto, options and bonds can share a ticker with an unrelated stock, so they are listed by name and never priced as one.
     if (['derivative', 'fixed income', 'loan'].includes(s.type) || !/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol) || !(h.quantity > 0)) { other += value; extra('other', label(h, s), h, value); continue; }
@@ -230,5 +236,5 @@ export function simplify(r) {
     else by.set(symbol, { symbol, shares: h.quantity, cost, price: h.institution_price ?? null });
   }
   const cents = n => Math.round(n * 100) / 100;
-  return { holdings: [...by.values()], cash: cents(cash), other: cents(other), extras: [...extras.values()].map(e => ({ ...e, amount: Math.abs(e.amount - e.value) < 0.01 ? 0 : e.amount, value: cents(e.value) })), foreign, asOf };
+  return { holdings: [...by.values()], cash: cents(cash), other: cents(other), extras: [...extras.values()].map(e => ({ ...e, amount: Math.abs(e.amount - e.value) < 0.01 ? 0 : e.amount, value: cents(e.value) })), cashItems: [...money.values()].map(e => ({ ...e, value: cents(e.value) })), foreign, asOf };
 }

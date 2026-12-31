@@ -20,3 +20,9 @@ test('bad data from a server is dropped, not shown', () => {
   apply({ m1: { holdings: [{ symbol: '<img src=x>', shares: 1 }, { symbol: 'VTI', shares: '9' }, { symbol: 'VOO', shares: 1, cost: null, price: 5 }], cash: '<b>', other: null, asOf: '<i>' } });
   const a = db.accounts.m1; assert.deepEqual(a.holdings.map(h => h.symbol), ['VOO']); assert.equal(a.cash, 0); assert.equal(a.asOf, null);
 });
+test('cash the owner says is bitcoin stays bitcoin after the next sync', () => {
+  const m1 = v => ({ m1: { holdings: [], cash: v + 50, other: 0, extras: [], cashItems: [{ key: 'k', name: 'U S Dollar', value: v }, { key: 'j', value: 50 }], asOf: '2026-12-30' } });
+  apply(m1(2600)); db.accounts.m1.relabel = { k: 'Bitcoin' }; apply(m1(2700));
+  const s = summarize(clean(JSON.parse(backup())).accounts, {}, 'm1');
+  assert.equal(s.cash, 50); assert.equal(s.crypto, 2700); assert.equal(s.value, 2750); assert.deepEqual(s.extras.map(e => [e.name, e.value]), [['Bitcoin', 2700]]);
+});
