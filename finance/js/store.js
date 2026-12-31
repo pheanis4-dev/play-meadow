@@ -8,7 +8,7 @@ export const BROKERS = [
 export const brokerName = id => BROKERS.find(b => b.id === id)?.name || id;
 
 const KEY = 'tickerbook-1';
-const blank = () => ({ apiKey: '', histKey: '', accounts: Object.fromEntries(BROKERS.map(b => [b.id, { holdings: [], cash: 0, updated: null }])), watch: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'JPM'], history: {} });
+const blank = () => ({ server: null, apiKey: '', histKey: '', accounts: Object.fromEntries(BROKERS.map(b => [b.id, { holdings: [], cash: 0, other: 0, updated: null, auto: false, asOf: null, issue: null }])), watch: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'JPM'], history: {} });
 
 const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
 const SYM = /^[A-Z][A-Z0-9.:]{0,19}$/;
@@ -18,12 +18,17 @@ export function clean(raw) {
   const d = blank();
   if (!raw || typeof raw !== 'object') return d;
   if (typeof raw.apiKey === 'string') d.apiKey = raw.apiKey;
+  if (raw.server && /^https:\/\/[a-z0-9.-]+$/.test(raw.server.url) && typeof raw.server.pass === 'string') d.server = { url: raw.server.url, pass: raw.server.pass };
   if (typeof raw.histKey === 'string') d.histKey = raw.histKey;
   for (const b of BROKERS) {
     const a = raw.accounts?.[b.id];
     if (!a) continue;
     d.accounts[b.id] = {
       cash: num(a.cash) ?? 0,
+      other: num(a.other) ?? 0,
+      auto: a.auto === true,
+      asOf: typeof a.asOf === 'string' ? a.asOf : null,
+      issue: typeof a.issue === 'string' ? a.issue : null,
       updated: num(a.updated),
       holdings: (Array.isArray(a.holdings) ? a.holdings : [])
         .filter(h => h && SYM.test(h.symbol) && num(h.shares) > 0)
@@ -47,10 +52,10 @@ export function save() {
 }
 export function restore(raw) {
   if (!raw?.accounts) throw new Error('That file is not a Tickerbook backup.');
-  const { apiKey, histKey } = db;
+  const { apiKey, histKey, server } = db;
   Object.assign(db, clean(raw));
-  Object.assign(db, { apiKey, histKey });
+  Object.assign(db, { apiKey, histKey, server });
   return save();
 }
-export const backup = () => JSON.stringify({ ...db, apiKey: undefined, histKey: undefined }, null, 1);
+export const backup = () => JSON.stringify({ ...db, apiKey: undefined, histKey: undefined, server: undefined }, null, 1);
 export function wipe() { Object.assign(db, blank()); localStorage.removeItem(KEY); localStorage.removeItem('tickerbook-quotes'); }

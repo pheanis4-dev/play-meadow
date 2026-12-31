@@ -14,7 +14,7 @@ Do not put the key or a holdings file in this repository. It is public.
 ## How it works
 
 - Choose an account to see its tickers, shares and market value.
-- Brokers are not linked. Update an account here after you buy or sell. Prices update by themselves.
+- Holdings can update by themselves through your own private server: see [finance-server](../finance-server/README.md). Without it, update an account here after you buy or sell. Prices update by themselves either way.
 - Robinhood holdings are worked out from the account activity report, so it must cover the whole life of the account. Other files need a symbol column and a shares or quantity column.
 - Holdings, history and the key are kept in the browser's local storage. Each key goes only to its own service, together with the symbols being looked up.
 - The strip of indexes, bitcoin and gold, the heat map, and stock charts when there is no history key are TradingView frames. The page's security policy blocks all outside scripts.

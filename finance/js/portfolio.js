@@ -4,11 +4,11 @@ import { BROKERS } from './store.js';
 export function summarize(accounts, quotes, only = null) {
   const ids = BROKERS.map(b => b.id).filter(id => !only || id === only);
   const rows = new Map(), byBroker = {};
-  let value = 0, cash = 0, day = 0, cost = 0, gain = 0, unknownCost = 0, estimated = 0;
+  let value = 0, cash = 0, other = 0, day = 0, cost = 0, gain = 0, unknownCost = 0, estimated = 0;
   for (const id of ids) {
     const a = accounts[id];
-    byBroker[id] = a.cash;
-    cash += a.cash; value += a.cash;
+    byBroker[id] = a.cash + (a.other || 0);
+    cash += a.cash; other += a.other || 0; value += byBroker[id];
     for (const h of a.holdings) {
       const q = quotes[h.symbol], live = q?.c > 0;
       const price = live ? q.c : h.price ?? (h.cost !== null ? h.cost / h.shares : 0);
@@ -31,5 +31,5 @@ export function summarize(accounts, quotes, only = null) {
   }
   list.sort((a, b) => b.value - a.value);
   const before = value - day;
-  return { value, cash, day, dayPct: before > 0 ? day / before * 100 : 0, cost, gain, gainPct: cost > 0 ? gain / cost * 100 : null, unknownCost, estimated, byBroker, rows: list };
+  return { value, cash, other, day, dayPct: before > 0 ? day / before * 100 : 0, cost, gain, gainPct: cost > 0 ? gain / cost * 100 : null, unknownCost, estimated, byBroker, rows: list };
 }

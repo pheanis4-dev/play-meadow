@@ -1,0 +1,16 @@
+name = "tickerbook-server"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# The only website allowed to use this server.
+APP_ORIGIN = "https://pheanis4-dev.github.io"
+PLAID_ENV = "production"
+
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "Vault"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Vault"]

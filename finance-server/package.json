@@ -1,0 +1,15 @@
+{
+  "name": "tickerbook-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev", "test": "node --test" },
+  "devDependencies": { "wrangler": "^4.45.0" },
+  "cloudflare": {
+    "bindings": {
+      "PASSCODE": { "description": "Make up a long passcode of at least 16 characters. You type it once in Tickerbook. Do not reuse a broker or email password." },
+      "PLAID_CLIENT_ID": { "description": "From dashboard.plaid.com, under Developers, then Keys." },
+      "PLAID_SECRET": { "description": "The Production secret from the same Plaid page." }
+    }
+  }
+}
