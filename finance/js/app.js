@@ -48,10 +48,13 @@ function frame(kind, config, height, title, more) {
 }
 function stories(list, lead) {
   if (!list.length) return '<p class="empty">No headlines right now.</p>';
+  const pic = n => web(n.image).replace(/^http:/, 'https:'), uses = {};
+  for (const n of list) uses[pic(n)] = (uses[pic(n)] || 0) + 1;
   return list.map((n, i) => {
-    const u = web(n.url), img = web(n.image).replace(/^http:/, 'https:');
+    // A picture shared by several stories is the publisher's stock logo, not a picture of the story.
+    const u = web(n.url), img = uses[pic(n)] < 3 ? pic(n) : '';
     if (!u) return '';
-    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</a>`;
+    return `<a class="story ${lead && !i && img ? 'lead' : ''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><div><h3>${esc(n.headline)}</h3><small>${esc(n.source)}, ${ago(n.datetime)}</small>${lead && !i && n.summary ? `<p class="small dim" style="margin-top:8px">${esc(n.summary.length > 220 ? n.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…' : n.summary)}</p>` : ''}</div><span class="pic" aria-hidden="true"><i>${esc(n.source)}</i>${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ''}</span></a>`;
   }).join('');
 }
 const newest = list => { const seen = new Set(); return [...list].sort((a, b) => b.datetime - a.datetime).filter(n => web(n.url) && !seen.has(n.headline) && seen.add(n.headline)); };
@@ -557,7 +560,10 @@ document.addEventListener('focusout', () => { tip.hidden = true; });
 // Frames cannot follow the theme by themselves, and the chart is drawn to the width it has.
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!sheet.open && route.page !== 'settings') show(false); });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(redraw, 150); });
-document.addEventListener('error', e => { if (e.target.matches?.('.story img')) e.target.remove(); }, true);
+// The publisher's name sits behind each picture and shows whenever the picture is missing, slow, refused or a tracking dot.
+function noPicture(img) { img.closest('.story').classList.remove('lead'); img.remove(); }
+document.addEventListener('error', e => { if (e.target.matches?.('.story img')) noPicture(e.target); }, true);
+document.addEventListener('load', e => { const i = e.target; if (i.matches?.('.story img')) { if (i.naturalWidth < 60 || i.naturalHeight < 40) noPicture(i); else i.classList.add('ok'); } }, true);
 
 $('#tape').innerHTML = `<iframe title="S&amp;P 500, Dow, Nasdaq 100, bitcoin and gold" sandbox="${SANDBOX}" src="${embed('ticker-tape', { symbols: TAPE.map(([proName, title]) => ({ proName, title })), colorTheme: 'dark', isTransparent: true, showSymbolLogo: false, displayMode: 'regular', width: '100%', height: 46 })}"></iframe>`;
 mk.start(refresh);
