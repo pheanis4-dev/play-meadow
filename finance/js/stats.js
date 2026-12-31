@@ -5,12 +5,34 @@ const back = (k, { y = 0, m = 0 }) => {
 };
 export { back };
 
-export function returns(bars, now) {
-  if (bars.length < 2) return null;
-  const end = bars.at(-1), price = now || end.c, before = d => bars.findLast(b => b.k <= d);
-  const row = b => ({ pct: (price / (b || bars[0]).c - 1) * 100, since: b ? null : bars[0].k }); // since: the stock is newer than the period
+// Each period's price change beside the S&P 500 fund's over the same dates. A period longer than a year needs a price from that far back.
+export function versus(bars, now, sp, spNow) {
+  if (!bars || bars.length < 2) return [];
+  const end = bars.at(-1), price = now || end.c, first = bars[0], before = (b, d) => b.findLast(x => x.k <= d), out = [];
+  const add = (name, base, whole) => {
+    if (!base && whole) return;
+    const b = base || first, s = sp?.length ? before(sp, b.k) : null;
+    out.push({ name, pct: (price / b.c - 1) * 100, sp: s ? ((spNow || sp.at(-1).c) / s.c - 1) * 100 : null, since: base ? null : first.k });
+  };
   // Five days means the last five sessions with today included, as CNBC and the 5D chart count them.
-  return { d5: row(bars.at(-5)), m1: row(before(back(end.k, { m: 1 }))), ytd: row(before(`${end.k.slice(0, 4) - 1}-12-31`)) };
+  add('5 days', bars.at(-5)); add('1 month', before(bars, back(end.k, { m: 1 }))); add('Year to date', before(bars, `${end.k.slice(0, 4) - 1}-12-31`));
+  for (const n of [1, 3, 5, 10]) add(`${n} year${n > 1 ? 's' : ''}`, before(bars, back(end.k, { y: n })), true);
+  return out;
+}
+
+// Insiders' own trades in the open market. Grants, gifts and shares withheld for tax say little, so they are left out.
+export function insiders(list, from) {
+  const seen = new Set(), days = new Map();
+  for (const t of Array.isArray(list) ? list : []) {
+    if (!['P', 'S'].includes(t.transactionCode) || t.isDerivative || !t.change || !t.name || !(t.transactionDate >= from)) continue;
+    const id = [t.name, t.transactionDate, t.transactionCode, t.change, t.transactionPrice, t.share].join('|');
+    if (seen.has(id)) continue; // an amended filing repeats the trade
+    seen.add(id);
+    const k = [t.name, t.transactionDate, t.transactionCode].join('|'), n = Math.abs(t.change), d = days.get(k) || { name: t.name, date: t.transactionDate, buy: t.transactionCode === 'P', shares: 0, value: 0 };
+    d.shares += n; d.value = d.value === null || !(t.transactionPrice > 0) ? null : d.value + n * t.transactionPrice;
+    days.set(k, d);
+  }
+  return [...days.values()].sort((a, b) => b.date.localeCompare(a.date) || b.shares - a.shares);
 }
 
 export function range(bars, years) {

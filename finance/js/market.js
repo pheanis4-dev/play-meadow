@@ -114,6 +114,10 @@ export const search = q => hold('q' + q.toLowerCase(), 60, async () => {
 export const peers = s => cached('stock/peers', { symbol: s }, 1440).then(r => (Array.isArray(r) ? r : []).filter(x => x !== s && /^[A-Z]{1,5}$/.test(x)).slice(0, 5));
 export const earnings = s => cached('stock/earnings', { symbol: s }, 720).then(r => (Array.isArray(r) ? r : []).filter(e => typeof e.actual === 'number').slice(0, 4).reverse());
 
+export const nextEarnings = (s, from) => cached('calendar/earnings', { symbol: s, from, to: day(-120) }, 360).then(r => (r.earningsCalendar || []).filter(e => e.symbol === s && e.date >= from && typeof e.epsActual !== 'number').sort((a, b) => a.date.localeCompare(b.date))[0] || null);
+export const ratings = s => cached('stock/recommendation', { symbol: s }, 720).then(r => (Array.isArray(r) ? r : []).sort((a, b) => b.period.localeCompare(a.period))[0] || null);
+export const insiderTrades = s => cached('stock/insider-transactions', { symbol: s, from: day(182), to: day(0) }, 360).then(r => r.data || []);
+
 // Price history and volume from Twelve Data, whose free plan allows 8 requests a minute and 800 a day.
 async function series(params, key = db.histKey) {
   let r;
@@ -130,6 +134,8 @@ function hold(k, minutes, job) {
   return p;
 }
 export const daily = s => hold('d' + s, 30, () => series({ symbol: s, interval: '1day', outputsize: 5000 }));
+// The S&P 500 fund's history is shared by every stock page, so it is asked for once in four hours.
+export const market = () => hold('dSPY', 240, () => series({ symbol: 'SPY', interval: '1day', outputsize: 5000 }));
 let noExtended = false; // some plans refuse bars from before and after regular hours
 export const fiveMin = s => hold('m' + s, 5, async () => {
   const q = { symbol: s, interval: '5min', outputsize: 900 };
