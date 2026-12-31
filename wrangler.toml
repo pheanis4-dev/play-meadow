@@ -1,0 +1,19 @@
+# Tells Cloudflare to run Tickerbook's private server from this repository, not to publish the website.
+# GitHub Pages publishes the website. Keep this in step with finance-server/wrangler.toml.
+# No keys belong here: they are added in Cloudflare, under Settings, then Variables and Secrets.
+name = "play-meadow"
+main = "finance-server/src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+APP_ORIGIN = "https://pheanis4-dev.github.io"
+PLAID_ENV = "production"
+
+[[durable_objects.bindings]]
+name = "VAULT"
+class_name = "Vault"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Vault"]
