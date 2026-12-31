@@ -71,6 +71,13 @@ export function start(fn) {
   start.status = st;
 }
 export function want(list) { wanted = [...new Set(list)]; pump(); }
+// The Dow, S&P 500 and Nasdaq with today's chart, through the owner's server.
+export const indexes = { list: null, bad: false };
+export async function loadIndexes() {
+  if (!db.server || document.hidden) return;
+  try { const r = (await call('/indexes', {}, db.server, 16000)).indexes; if (!Object.keys(r).length) throw new Error('none'); indexes.list = r; indexes.bad = false; } catch { indexes.bad = true; }
+  notify();
+}
 // Crypto the owner holds, priced through their server.
 export async function coins(codes) {
   if (!db.server || !codes.length || document.hidden) return;

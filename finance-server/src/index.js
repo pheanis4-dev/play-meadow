@@ -54,11 +54,11 @@ export function visitor(ip) {
 }
 
 export class Vault {
-  constructor(state, env) { this.db = state.storage; this.env = tidy(env); this.news = new Map(); this.coins = new Map(); this.line = Promise.resolve(); }
+  constructor(state, env) { this.db = state.storage; this.env = tidy(env); this.news = new Map(); this.coins = new Map(); this.indexes = new Map(); this.line = Promise.resolve(); }
 
-  // Requests run one at a time, except headlines and coin prices, which should not wait for a broker.
+  // Requests run one at a time, except headlines and prices, which should not wait for a broker.
   fetch(req) {
-    if (['/news', '/coins'].includes(new URL(req.url).pathname)) return this.handle(req);
+    if (['/news', '/coins', '/indexes'].includes(new URL(req.url).pathname)) return this.handle(req);
     const run = this.line.then(() => this.handle(req));
     this.line = run.catch(() => {});
     return run;
@@ -71,6 +71,7 @@ export class Vault {
       try { b = JSON.parse(await req.text() || '{}'); } catch { throw new Problem('bad-request'); }
       const path = new URL(req.url).pathname, id = b.broker;
       if (path === '/news') return Response.json({ news: await this.headlines(b.symbol) });
+      if (path === '/indexes') return Response.json({ indexes: await this.indexCharts() });
       if (path === '/coins') return Response.json({ coins: await this.coinPrices(b.codes) });
       if (!this.env.PLAID_CLIENT_ID) throw new Problem('no-plaid-id', 503);
       if (!this.env.PLAID_SECRET) throw new Problem('no-plaid-secret', 503);
@@ -145,6 +146,24 @@ export class Vault {
       } catch (e) { console.error('coin', e?.message); }
     }));
     return out;
+  }
+
+  // The latest session of the three main indexes, in five-minute steps. The feed sometimes refuses, so each is tried twice and the last good answer is kept.
+  async indexCharts() {
+    const load = async s => {
+      const hit = this.indexes.get(s);
+      if (hit && Date.now() - hit.at < 45e3) return;
+      for (let n = 0; n < 2; n++) {
+        try {
+          if (n) await new Promise(r => setTimeout(r, 400));
+          const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/%5E${s}?range=1d&interval=5m`, { headers: { 'user-agent': 'Tickerbook' }, signal: AbortSignal.timeout(6000) });
+          const v = readIndex((await r.json()).chart?.result?.[0]);
+          if (v) { this.indexes.set(s, { at: Date.now(), v }); return; }
+        } catch (e) { console.error('index', s, e?.message); }
+      }
+    };
+    await Promise.all(['DJI', 'GSPC', 'IXIC'].map(load));
+    return Object.fromEntries([...this.indexes].map(([s, x]) => [s, x.v]));
   }
 
   async connect(id, done) {
@@ -223,6 +242,13 @@ function isCrypto(h, s, a) {
     || a.subtype === 'crypto exchange' || /crypto/i.test(`${a.name || ''} ${a.official_name || ''}`));
 }
 const NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', DOGE: 'Dogecoin', SOL: 'Solana', LTC: 'Litecoin' };
+export function readIndex(r) {
+  const m = r?.meta, close = r?.indicators?.quote?.[0]?.close || [], points = (r?.timestamp || []).map((t, i) => [t, close[i]]).filter(p => typeof p[1] === 'number');
+  if (m?.instrumentType !== 'INDEX' || !(m.regularMarketPrice > 0) || !(m.chartPreviousClose > 0) || points.length < 2) return null;
+  // While a session runs, the chart leaves room for the rest of the day.
+  const day = m.currentTradingPeriod?.regular, last = points.at(-1)[0], end = day && points[0][0] >= day.start && points[0][0] < day.end ? Math.max(day.end, last) : last;
+  return { price: m.regularMarketPrice, before: m.chartPreviousClose, time: Math.min(m.regularMarketTime || last, end), end, points: points.map(([t, c]) => [t, Math.round(c * 100) / 100]) };
+}
 function coinCode(h, s) {
   const code = (/^CUR:(\w+)$/i.exec(s.ticker_symbol || '')?.[1] || h.unofficial_currency_code || s.unofficial_currency_code || s.ticker_symbol || '').toUpperCase();
   if (/^[A-Z0-9]{2,10}$/.test(code) && code !== 'USD') return code;

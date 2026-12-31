@@ -152,6 +152,21 @@ function lineChart(where, pts, H, name) {
   <path d="${line}L${end.x} ${H - B}L${plot[0].x} ${H - B}Z" fill="var(--act)" opacity=".1"/><path d="${line}" fill="none" stroke="var(--act)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
   <text x="${L}" y="${H - 8}">${esc(pts[0].lab)}</text><text x="${W - R}" y="${H - 8}" text-anchor="end">${esc(end.lab)}</text><path id="cross" d="" stroke="var(--base)"/><circle id="spot" cx="${end.x}" cy="${end.y}" r="4.5" fill="var(--act)" stroke="var(--card)" stroke-width="2"/></svg>`;
 }
+live.indexes = () => {
+  if (!db.server) return '';
+  const { list, bad } = mk.indexes;
+  if (!list && bad) return '<p class="dim small">Index charts are not available right now. They will be tried again in a minute.</p>';
+  const n2 = v => Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const tile = ([k, name]) => {
+    const x = list?.[k];
+    if (!x) return `<div class="idx flat"><div><b>${name}</b><span>–</span><svg viewBox="0 0 100 44"></svg></div><p>–</p></div>`;
+    const d = x.price - x.before, t = tone(d), all = [...x.points.map(p => p[1]), x.before], hi = Math.max(...all), lo = Math.min(...all), t0 = x.points[0][0];
+    const X = s => ((s - t0) / (x.end - t0 || 1) * 100).toFixed(1), Y = v => (3 + (hi - v) / (hi - lo || 1) * 38).toFixed(1), line = x.points.map(([s, v], i) => `${i ? 'L' : 'M'}${X(s)} ${Y(v)}`).join('');
+    return `<div class="idx ${t}"><div><b>${name}</b><span>${n2(x.price)}</span><svg viewBox="0 0 100 44" preserveAspectRatio="none" role="img" aria-label="${name} through the day, from ${n2(x.points[0][1])} to ${n2(x.price)}. The dashed line is the previous close, ${n2(x.before)}."><path d="M0 ${Y(x.before)}H100" stroke="var(--base)" stroke-dasharray="3 3"/><path class="l" d="${line}"/></svg></div><p><i>${arrow(d)}</i><span>${d > 0 ? '+' : d < 0 ? '−' : ''}${n2(d)}<br>${pct(d / x.before * 100)}</span></p></div>`;
+  };
+  const at = list && Math.max(...Object.values(list).map(x => x.time)), when = at && new Date(at * 1000), done = list && Object.values(list).every(x => Date.now() / 1000 >= x.end);
+  return `<div class="idxs num">${[['DJI', 'Dow'], ['GSPC', 'S&amp;P 500'], ['IXIC', 'Nasdaq']].map(tile).join('')}</div><p class="small dim" style="margin-top:8px">${when ? `${done ? 'At the close' : `As of ${when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}, ${when.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. ` : ''}Dashed line: previous close.</p>`;
+};
 live.history = () => {
   const pts = Object.entries(db.history).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => ({ k, t: Date.parse(k + 'T12:00'), v: only() ? v[only()] : BROKERS.reduce((s, b) => s + v[b.id], 0) }));
   if (pts.length < 2) { plot = null; return '<p class="empty">Your value is saved each day you open the app. The chart starts on the second day.</p>'; }
@@ -308,8 +323,8 @@ const part = (n, cls = '') => `<div data-live="${n}" class="${cls}"></div>`;
 const chips = () => `<nav class="chips" aria-label="Accounts"><a href="#/portfolio" ${only() ? '' : 'aria-current="page"'}>All</a>${BROKERS.map(b => `<a href="#/a/${b.id}" ${only() === b.id ? 'aria-current="page"' : ''}>${b.name}</a>`).join('')}</nav>`;
 const pages = {
   markets() {
-    if (!db.apiKey) return `<h1>Markets</h1><div class="cols"><div><section><h2 style="margin-bottom:10px">Today’s headlines</h2>${frame('timeline', { feedMode: 'market', market: 'stock', displayMode: 'regular' }, 620, 'Today’s headlines', 'https://www.tradingview.com/news/')}</section></div><div>${keyCard()}</div></div>`;
-    return `<div class="head" style="margin:0"><h1>Markets</h1>${part('session', 'dim small')}</div>${part('notice')}<div class="cols"><div>
+    if (!db.apiKey) return `${part('indexes')}<h1>Markets</h1><div class="cols"><div><section><h2 style="margin-bottom:10px">Today’s headlines</h2>${frame('timeline', { feedMode: 'market', market: 'stock', displayMode: 'regular' }, 620, 'Today’s headlines', 'https://www.tradingview.com/news/')}</section></div><div>${keyCard()}</div></div>`;
+    return `${part('indexes')}<div class="head" style="margin:0"><h1>Markets</h1>${part('session', 'dim small')}</div>${part('notice')}<div class="cols"><div>
      <section><div class="head"><h2>Today’s headlines</h2><a class="link" href="#/news">All news</a></div><div class="card" id="news"><p class="empty">Loading headlines</p></div></section>
      <section><h2 style="margin-bottom:10px">S&amp;P 500 map</h2>${frame('stock-heatmap', { dataSource: 'SPX500', grouping: 'sector', blockSize: 'market_cap_basic', blockColor: 'change', hasTopBar: false, isZoomEnabled: true, hasSymbolTooltip: true }, 420, 'S&P 500 heat map', 'https://www.tradingview.com/heatmap/stock/')}</section></div><div>
      <section><h2 style="margin-bottom:10px">Sectors today</h2>${part('sectors', 'card')}</section>
@@ -612,6 +627,8 @@ show();
 // Brokers' figures change about once a day, so every half hour is plenty.
 const priceCoins = () => mk.coins([...new Set(BROKERS.flatMap(b => (db.accounts[b.id].extras || []).filter(e => e.kind === 'crypto' && e.code && e.amount > 0).map(e => e.code)))]);
 priceCoins(); setInterval(priceCoins, 60000); document.addEventListener('visibilitychange', priceCoins);
+const marketsOpen = () => { if (route.page === 'markets') mk.loadIndexes(); };
+setInterval(marketsOpen, 60000); addEventListener('hashchange', marketsOpen); document.addEventListener('visibilitychange', marketsOpen); marketsOpen();
 const autoSync = () => { if (db.server && !document.hidden && !sheet.open && Date.now() - sy.state.at > 30 * 60000) syncNow(); };
 autoSync(); setInterval(autoSync, 60000); document.addEventListener('visibilitychange', autoSync);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
