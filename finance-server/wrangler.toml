@@ -1,4 +1,4 @@
-name = "tickerbook-server"
+name = "play-meadow"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 # Values added in Cloudflare survive the next update even if they were saved as Text.
