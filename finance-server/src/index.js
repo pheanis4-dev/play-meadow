@@ -111,7 +111,11 @@ export class Vault {
       return (await r.json()).news || [];
     }));
     if (got.every(g => g.status === 'rejected')) { console.error('news', got[0].reason?.message); throw new Problem('news', 502); }
-    const list = tidyNews(got.flatMap(g => g.value || []));
+    const all = got.flatMap(g => g.value || []), id = symbol?.replace('.', '-');
+    // Yahoo pads a stock's stories with others. Prefer those that name it among the first three tickers, then any that name it.
+    const named = max => all.filter(n => { const i = n.relatedTickers?.indexOf(id) ?? -1; return i >= 0 && i < max; });
+    const near = id ? named(3) : [], own = near.length >= 3 || !id ? near : named(Infinity);
+    const list = tidyNews(own.length ? own : all.filter(n => !id || !n.relatedTickers));
     if (this.news.size > 100) this.news.clear();
     this.news.set(key, { at: Date.now(), list });
     return list;

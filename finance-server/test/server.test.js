@@ -91,3 +91,11 @@ test('headlines carry pictures, are remembered, and need the passcode', async ()
   assert.equal((await call('/news', { symbol: 'NVDA' })).body.error, 'news');
   assert.deepEqual(tidyNews([{ title: 5 }, {}]), []);
 });
+test("a stock's page gets stories about that stock", async () => {
+  const { call } = setup(() => []), n = (title, relatedTickers) => ({ title, link: 'https://x.test/' + title, providerPublishTime: 5, relatedTickers });
+  globalThis.fetch = async () => Response.json({ news: [n('own', ['BRK-B', 'AAPL']), n('other', ['AKAM']), n('none')] });
+  assert.deepEqual((await call('/news', { symbol: 'BRK.B' })).body.news.map(x => x.headline), ['own']);
+  assert.equal((await call('/news')).body.news.length, 3);
+  globalThis.fetch = async () => Response.json({ news: [n('1', ['T']), n('2', ['A', 'T']), n('3', ['A', 'B', 'T']), n('far', ['A', 'B', 'C', 'T'])] });
+  assert.deepEqual((await call('/news', { symbol: 'T' })).body.news.map(x => x.headline), ['1', '2', '3']);
+});
