@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { db, clean, backup } from '../js/store.js';
+import { apply, words } from '../js/sync.js';
+import { summarize } from '../js/portfolio.js';
+test('a sync replaces connected accounts, keeps the rest, and survives errors', () => {
+  db.accounts.sofi.holdings = [{ symbol: 'T', shares: 1, cost: null, price: 20 }];
+  apply({ m1: { holdings: [{ symbol: 'VTI', shares: 2, cost: 400, price: 300 }], cash: 10, other: 5, asOf: '2026-12-30' } });
+  assert.equal(db.accounts.m1.auto, true); assert.equal(db.accounts.sofi.auto, false); assert.equal(db.accounts.sofi.holdings.length, 1);
+  assert.equal(summarize(db.accounts, {}).value, 635);
+  apply({ m1: { error: 'plaid:ITEM_LOGIN_REQUIRED' } });
+  assert.equal(db.accounts.m1.holdings.length, 1); assert.match(words(db.accounts.m1.issue), /new sign-in/);
+});
+test('the passcode never goes into a backup, and only https servers are kept', () => {
+  db.server = { url: 'https://a.b.workers.dev', pass: 'hidden-pass' };
+  assert.ok(!backup().includes('hidden-pass'));
+  assert.equal(clean({ server: { url: 'http://x.test', pass: 'a' } }).server, null);
+});

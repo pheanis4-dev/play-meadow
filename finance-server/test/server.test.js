@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { Vault, simplify } from '../src/index.js';
+
+const APP = 'https://app.test', PASS = 'correct horse battery';
+function setup(plaid, extra = {}) {
+  const m = new Map(), storage = { get: async k => structuredClone(m.get(k)), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async k => void [k].flat().forEach(x => m.delete(x)) };
+  const env = { APP_ORIGIN: APP, PLAID_ENV: 'production', PASSCODE: PASS, PLAID_CLIENT_ID: 'id', PLAID_SECRET: 'top-secret', ...extra }, vault = new Vault({ storage }, env), calls = [];
+  env.VAULT = { idFromName: x => x, get: () => ({ fetch: (u, o) => vault.fetch(new Request(u, o)) }) };
+  globalThis.fetch = async (u, o) => { const p = new URL(u).pathname, b = JSON.parse(o.body); calls.push([p, b]); const [s, j] = plaid(p, b); return Response.json(j, { status: s }); };
+  const call = async (path, body = {}, { pass = PASS, origin = APP, method = 'POST', ip = '1' } = {}) => { const r = await worker.fetch(new Request('https://srv.test' + path, { method, body: method === 'POST' ? JSON.stringify(body) : undefined, headers: { Origin: origin, Authorization: 'Bearer ' + pass, 'CF-Connecting-IP': ip } }), env); return { status: r.status, body: r.status === 204 ? null : await r.json(), text: '' }; };
+  return { call, calls, m };
+}
+const H = { accounts: [{ account_id: 'a', type: 'investment' }, { account_id: 'b', type: 'investment' }, { account_id: 'bank', type: 'depository' }],
+  securities: [{ security_id: 'v', ticker_symbol: 'VTI', type: 'etf' }, { security_id: 'k', ticker_symbol: 'BRK B', type: 'equity' }, { security_id: 'c', ticker_symbol: 'CUR:USD', type: 'cash', is_cash_equivalent: true }, { security_id: 'x', ticker_symbol: 'BTC', type: 'cryptocurrency' }],
+  holdings: [{ account_id: 'a', security_id: 'v', quantity: 2, cost_basis: 400, institution_price: 300, institution_value: 600, institution_price_as_of: '2026-12-29' }, { account_id: 'b', security_id: 'v', quantity: 1.5, cost_basis: 350, institution_price: 300, institution_value: 450 },
+    { account_id: 'a', security_id: 'k', quantity: 1, cost_basis: null, institution_price: 500, institution_value: 500 }, { account_id: 'a', security_id: 'c', quantity: 25.5, institution_price: 1, institution_value: 25.5 }, { account_id: 'a', security_id: 'x', quantity: 0.1, institution_price: 50000, institution_value: 5000 }, { account_id: 'bank', security_id: 'c', quantity: 9, institution_value: 9 }] };
+
+test('holdings are merged, and cash and crypto kept apart', () => {
+  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, foreign: 0, asOf: '2026-12-29' });
+});
+test('nothing answers without the passcode, and guessing is locked out per address', async () => {
+  const { call, calls } = setup(() => [200, {}]);
+  for (let i = 0; i < 10; i++) assert.equal((await call('/sync', {}, { pass: 'wrong' })).status, 401);
+  assert.equal((await call('/sync')).body.error, 'locked');
+  assert.equal((await call('/sync', {}, { ip: '2' })).status, 200);
+  assert.equal(calls.length, 0);
+});
+test('other websites, missing keys and short passcodes are refused', async () => {
+  assert.equal((await setup(() => []).call('/sync', {}, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await setup(() => [], { PLAID_SECRET: '' }).call('/sync')).body.error, 'setup');
+  assert.equal((await setup(() => [], { PASSCODE: 'short' }).call('/sync', {}, { pass: 'short' })).body.error, 'short-passcode');
+  assert.equal((await setup(() => []).call('/sync', {}, { method: 'OPTIONS' })).status, 204);
+  assert.equal((await setup(() => []).call('/connect', { broker: '__proto__' })).status, 400);
+});
+test('connect, sign in, sync, repair and disconnect', async () => {
+  let sessions = [], login = false;
+  const { call, calls, m } = setup((p, b) => ({
+    '/link/token/create': [200, { link_token: 'link-1', hosted_link_url: 'https://secure.plaid.com/hl/1' }],
+    '/link/token/get': [200, { link_sessions: sessions }],
+    '/item/public_token/exchange': [200, { access_token: 'access-SECRET' }],
+    '/investments/holdings/get': login ? [400, { error_code: 'ITEM_LOGIN_REQUIRED' }] : [200, H],
+    '/item/remove': [200, {}],
+  }[p]));
+  assert.equal((await call('/connect', { broker: 'robinhood' })).body.url, 'https://secure.plaid.com/hl/1');
+  assert.deepEqual(calls[0][1].products, ['investments']);
+  assert.equal((await call('/finish', { broker: 'robinhood' })).body.state, 'waiting');
+  sessions = [{ finished_at: 'x', results: null }];
+  assert.equal((await call('/finish', { broker: 'robinhood' })).body.state, 'stopped');
+  sessions.push({ finished_at: 'y', results: { item_add_results: [{ public_token: 'pub', institution: { name: 'Robinhood' } }] } });
+  const s = await call('/sync');
+  assert.equal(s.body.brokers.robinhood.holdings.length, 2);
+  assert.ok(!/SECRET|top-secret|access|account_id/.test(JSON.stringify(s.body)));
+  assert.equal((await call('/finish', { broker: 'robinhood' })).body.state, 'done');
+  login = true;
+  assert.equal((await call('/sync')).body.brokers.robinhood.error, 'plaid:ITEM_LOGIN_REQUIRED');
+  await call('/connect', { broker: 'robinhood' });
+  const again = calls.findLast(c => c[0] === '/link/token/create')[1];
+  assert.equal(again.access_token, 'access-SECRET'); assert.equal(again.products, undefined);
+  sessions = [{ finished_at: 'z', results: { item_add_results: [] } }]; login = false;
+  assert.equal((await call('/finish', { broker: 'robinhood' })).body.state, 'done');
+  assert.equal(calls.filter(c => c[0] === '/item/public_token/exchange').length, 1);
+  await call('/disconnect', { broker: 'robinhood' });
+  assert.equal(calls.at(-1)[0], '/item/remove'); assert.equal(m.size, 0);
+});
+test('a failed removal keeps the connection on record', async () => {
+  const { call, m } = setup(() => [500, { error_code: 'INTERNAL_SERVER_ERROR' }]);
+  m.set('item:m1', { token: 't' });
+  assert.equal((await call('/disconnect', { broker: 'm1' })).status, 502); assert.ok(m.has('item:m1'));
+});
