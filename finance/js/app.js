@@ -6,7 +6,7 @@ import * as sy from './sync.js';
 
 // Another site could show this page inside its own and trick someone into tapping it. GitHub Pages cannot forbid that, so the page refuses.
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Tickerbook does not run inside another page.'); }
-import { returns, range, avgVolume, intraday, back } from './stats.js';
+import { versus, insiders, range, avgVolume, intraday, back } from './stats.js';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -192,20 +192,43 @@ live.stats = () => {
   const q = Q[route.arg]?.c > 0 ? Q[route.arg] : {}, m = D.m || {}, p = D.p || {}, b = D.bars, whole = v => Math.round(v).toLocaleString('en-US');
   const rows = [['Volume', val(b?.at(-1).v, whole)], ['Open', val(q.o, usd2)], ['Previous close', val(q.pc, usd2)], ['Day high', val(q.h, usd2)], ['Day low', val(q.l, usd2)],
     ['10-day average volume', b ? big(avgVolume(b, 10), '') : val(m['10DayAverageTradingVolume'], v => big(v * 1e6, ''))], ['Market cap', val(p.marketCapitalization ?? m.marketCapitalization, v => big(v * 1e6, p.currency))], ['Shares outstanding', val(p.shareOutstanding, v => big(v * 1e6, ''))], ['Dividend per share, yearly', val(m.dividendPerShareTTM ?? m.dividendPerShareAnnual ?? (m.epsTTM !== undefined ? 0 : null), usd2)]];
+  const paid = m.dividendPerShareTTM ?? m.dividendPerShareAnnual, yes = typeof paid === 'number' && q.c > 0 ? paid / q.c * 100 : m.currentDividendYieldTTM ?? m.dividendYieldIndicatedAnnual;
+  if (typeof yes === 'number') rows.push(['Dividend yield', yes.toFixed(2) + '%']);
+  if (typeof m.beta === 'number') rows.push(['Beta<small>1 moves with the market, higher swings more</small>', m.beta.toFixed(2).replace('-', '−')]);
   if (!mk.state.open && D.ext?.volume) rows.unshift(['Extended hours volume', whole(D.ext.volume)]);
   return `<h2 style="margin-bottom:10px">Key stats</h2>${list(rows)}${db.histKey ? '' : '<p class="small dim" style="margin-top:8px">Volume needs the free <a href="#/settings">history key</a>.</p>'}`;
 };
+live.next = () => {
+  const e = D.next;
+  if (!e) return '';
+  const when = { bmo: 'before the market opens', amc: 'after the market closes', dmh: 'during market hours' }[e.hour], want = [typeof e.epsEstimate === 'number' ? `${usd(e.epsEstimate)} a share` : '', e.revenueEstimate > 0 ? `${big(e.revenueEstimate)} in revenue` : ''].filter(Boolean);
+  return `<div class="card pad"><p class="tag">Next earnings</p><p style="font-size:18px;font-weight:650">${day(e.date)}${when ? `, ${when}` : ''}</p>${want.length ? `<p class="small dim">Analysts expect ${want.join(' and ')}.</p>` : ''}<p class="small dim">The date can still change.</p></div>`;
+};
+live.ratings = () => {
+  const r = D.rate, n = k => r?.[k] || 0, parts = [['Buy', n('strongBuy') + n('buy'), 'upbar'], ['Hold', n('hold'), 'base'], ['Sell', n('sell') + n('strongSell'), 'downbar']], all = parts.reduce((t, p) => t + p[1], 0);
+  if (!all) return '';
+  return `<h2 style="margin-bottom:10px">Analyst ratings</h2><div class="card pad"><p style="margin-bottom:12px"><b>${parts[0][1]} of ${all}</b> analyst${all > 1 ? 's' : ''} rate${all > 1 ? '' : 's'} it a buy.</p><div class="seg" aria-hidden="true">${parts.filter(p => p[1]).map(p => `<i style="flex:${p[1]};background:var(--${p[2]})"></i>`).join('')}</div><div class="rates num">${parts.map(p => `<span><i style="background:var(--${p[2]})"></i>${p[0]} <b>${p[1]}</b></span>`).join('')}</div><p class="small dim" style="margin-top:8px">As of ${day(r.period)}.</p></div>`;
+};
+live.insiders = () => {
+  if (!D.inside?.length) return '';
+  const name = n => n.toLowerCase().replace(/(^|[\s'.-])\p{L}/gu, c => c.toUpperCase());
+  const rows = l => l.map(t => `<tr><td><b style="overflow-wrap:anywhere">${esc(name(t.name))}</b><small>${day(t.date)}</small></td><td><b class="${t.buy ? 'up' : 'down'}">${t.buy ? 'Bought' : 'Sold'}</b><small>${qty(t.shares)} sh</small></td><td>${t.value ? big(t.value) : '–'}</td></tr>`).join('');
+  return `<h2 style="margin-bottom:10px">Insider buying and selling</h2><div class="card"><table><thead><tr><th>Insider</th><th>Trade</th><th>Value</th></tr></thead><tbody>${rows(D.inside.slice(0, 5))}</tbody></table>${D.inside.length > 5 ? `<details><summary>Show ${Math.min(D.inside.length, 25) - 5} more</summary><table><tbody>${rows(D.inside.slice(5, 25))}</tbody></table></details>` : ''}</div><p class="small dim" style="margin-top:8px">Trades by executives, directors and large owners in the last 6 months. Many sales are scheduled in advance.</p>`;
+};
 live.ratios = () => {
-  const m = D.m, p = D.p || {}, n = (p.shareOutstanding || NaN) * 1e6, c = Q[route.arg]?.c, share = v => pct(v).replace('+', '');
+  const m = D.m, p = D.p || {}, n = (p.shareOutstanding || NaN) * 1e6, c = Q[route.arg]?.c, share = v => pct(v).replace('+', ''), debt = m?.['totalDebt/totalEquityQuarterly'] ?? m?.['totalDebt/totalEquityAnnual'];
   if (!m || !['epsTTM', 'revenuePerShareTTM', 'netProfitMarginTTM'].some(k => typeof m[k] === 'number')) return '';
-  return `<h2 style="margin-bottom:10px">Ratios and profit</h2>${list([['Earnings per share', val(m.epsTTM, usd2)], ['Price to earnings', val(m.peTTM ?? (m.epsTTM && c ? c / m.epsTTM : null), v => v.toFixed(2).replace('-', '−'))], ['EBITDA', val(m.ebitdPerShareTTM * n, v => big(v, p.currency))], ['Revenue', val(m.revenuePerShareTTM * n, v => big(v, p.currency))], ['Gross profit margin', val(m.grossMarginTTM, share)], ['Net profit margin', val(m.netProfitMarginTTM, share)]])}<p class="small dim" style="margin-top:8px">All for the last 12 months. EBITDA and revenue are worked out from per-share figures.</p>`;
+  return `<h2 style="margin-bottom:10px">Ratios and profit</h2>${list([['Earnings per share', val(m.epsTTM, usd2)], ['Price to earnings', val(m.peTTM ?? (m.epsTTM && c ? c / m.epsTTM : null), v => v.toFixed(2).replace('-', '−'))], ['EBITDA', val(m.ebitdPerShareTTM * n, v => big(v, p.currency))], ['Revenue', val(m.revenuePerShareTTM * n, v => big(v, p.currency))], ['Gross profit margin', val(m.grossMarginTTM, share)], ['Net profit margin', val(m.netProfitMarginTTM, share)], ...(typeof m.revenueGrowthTTMYoy === 'number' ? [['Sales growth over a year', pct(m.revenueGrowthTTMYoy)]] : []), ...(typeof debt === 'number' ? [['Debt for each $1 of equity', usd(debt)]] : [])])}<p class="small dim" style="margin-top:8px">All for the last 12 months, except debt, which is the latest reported. EBITDA and revenue are worked out from per-share figures.</p>`;
 };
 live.returns = () => {
-  const m = D.m || {}, c = Q[route.arg]?.c || D.bars?.at(-1).c, r = D.bars && returns(D.bars, c), row = (n, x, alt) => { const v = x ? x.pct : alt; return `<div><span>${n}${x?.since ? `<small>since its first close, ${day(x.since)}</small>` : ''}</span><b class="${tone(v ?? 0)}">${val(v, pct)}</b></div>`; };
+  const m = D.m || {}, c = Q[route.arg]?.c || D.bars?.at(-1).c, own = route.arg === 'SPY';
+  const rows = D.bars ? versus(D.bars, c, own ? null : D.sp, Q.SPY?.c) : [['5 days', m['5DayPriceReturnDaily']], ['Year to date', m.yearToDatePriceReturnDaily], ['1 year', m['52WeekPriceReturnDaily']]].filter(x => typeof x[1] === 'number').map(([name, v]) => ({ name, pct: v, sp: null }));
+  const both = rows.some(x => x.sp !== null), cell = v => `<td class="${tone(v ?? 0)}">${val(v, pct)}</td>`;
+  const table = rows.length ? `<div class="card"><table><thead><tr><th>Period</th><th>${esc(route.arg)}</th>${both ? '<th>S&amp;P 500</th>' : ''}</tr></thead><tbody>${rows.map(x => `<tr><td>${x.name}${x.since ? `<small>since its first close, ${day(x.since)}</small>` : ''}</td>${cell(x.pct).replace('>', '><b>').replace('</td>', '</b></td>')}${both ? cell(x.sp) : ''}</tr>`).join('')}</tbody></table></div><p class="small dim" style="margin-top:8px">Total price change, without dividends.${both ? ' The S&amp;P 500 is measured by the SPY fund.' : ''}</p>` : '';
   const old = typeof m['52WeekHigh'] === 'number' && typeof m['52WeekLow'] === 'number' ? { hi: m['52WeekHigh'], lo: m['52WeekLow'], hiDay: m['52WeekHighDate'], loDay: m['52WeekLowDate'] } : null;
   const bar = (n, x) => (x ? `<div class="span num"><b>${n} range</b><div class="bar2"><i style="left:${Math.max(0, Math.min(100, (c - x.lo) / (x.hi - x.lo || 1) * 100))}%"></i></div><div class="ends"><div>${usd(x.lo)}<small>Low${x.loDay ? ', ' + day(x.loDay) : ''}</small></div><div>${usd(x.hi)}<small>High${x.hiDay ? ', ' + day(x.hiDay) : ''}</small></div></div></div>` : '');
   const y = n => (D.bars ? range(D.bars, n) : null), spans = bar('52-week', y(1) || old) + bar('5-year', y(5)) + bar('10-year', y(10));
-  return `<h2 style="margin-bottom:10px">Returns</h2><div class="card list num">${row('5 days', r?.d5, m['5DayPriceReturnDaily'])}${row('1 month', r?.m1)}${row('Year to date', r?.ytd, m.yearToDatePriceReturnDaily)}</div>${spans ? `<div class="card" style="margin-top:12px">${spans}</div>` : ''}${D.barsBad ? `<p class="small dim" style="margin-top:8px">${failed[D.barsBad]}</p>` : ''}${db.histKey ? '' : `<div style="margin-top:12px">${needHistory('The 1-month return and the 5 and 10-year ranges')}</div>`}`;
+  return `<h2 style="margin-bottom:10px">Returns</h2>${table}${spans ? `<div class="card" style="margin-top:12px">${spans}</div>` : ''}${D.barsBad ? `<p class="small dim" style="margin-top:8px">${failed[D.barsBad]}</p>` : ''}${db.histKey ? '' : `<div style="margin-top:12px">${needHistory('Longer returns, the S&P 500 comparison and long ranges')}</div>`}`;
 };
 live.earnings = () => {
   const e = D.earn;
@@ -229,10 +252,14 @@ function loadStock(s) {
   mk.peers(s).then(list => {
     if (D !== d) return;
     put('peers')(list);
-    mk.want([s, ...list]);
+    mk.want([s, ...(db.histKey ? ['SPY'] : []), ...list]);
     for (const x of list) mk.profile(x).then(p => { d.names = { ...d.names, [x]: p.name }; put('peers')(list); }).catch(none);
   }).catch(none);
+  mk.nextEarnings(s, today()).then(put('next')).catch(none);
+  mk.ratings(s).then(put('rate')).catch(none);
+  mk.insiderTrades(s).then(l => put('inside')(insiders(l, back(today(), { m: 6 })))).catch(none);
   if (!db.histKey) return;
+  if (s !== 'SPY') mk.market().then(put('sp')).catch(none);
   mk.daily(s).then(put('bars')).catch(e => put('barsBad')(e.message));
   mk.fiveMin(s).then(b => { const i = intraday(b); d.ext = i.ext; put('intra')(i); }).catch(e => put('intraBad')(e.message));
 }
@@ -307,10 +334,10 @@ const pages = {
     return `<h1>News</h1><div class="chips" role="group" aria-label="News"><button data-act="newstab" data-k="top" aria-pressed="${newsTab === 'top'}">Top stories</button><button data-act="newstab" data-k="mine" aria-pressed="${newsTab === 'mine'}">My holdings</button></div><div class="card" id="news" style="max-width:760px"><p class="empty">Loading headlines</p></div>`;
   },
   stock(s) {
-    return `<div><div class="head" style="align-items:start"><div><h1>${esc(s)}</h1><p class="dim" id="co"></p></div><button class="btn alt" data-act="watch" data-s="${esc(s)}">${db.watch.includes(s) ? 'Watching' : 'Watch'}</button></div>${part('stock')}</div>${part('notice')}
+    return `<div><div class="head" style="align-items:start"><div><h1>${esc(s)}</h1><p class="dim" id="co"></p></div><button class="btn alt" data-act="watch" data-s="${esc(s)}">${db.watch.includes(s) ? 'Watching' : 'Watch'}</button></div>${part('stock')}</div>${part('notice')}${part('next')}
      <div class="cols mix"><div><section style="--o:1">${db.histKey && db.apiKey ? part('chart', 'card') : frame('advanced-chart', { symbol: s, interval: 'D', range: '12M', style: '3', timezone: 'America/New_York', hide_side_toolbar: true, allow_symbol_change: false, withdateranges: true, save_image: false }, 440, `${s} price chart`, `https://www.tradingview.com/symbols/${encodeURIComponent(s)}/`)}</section>
-     <section style="--o:2">${part('position')}</section>${db.apiKey ? `<section style="--o:3"><h2 style="margin-bottom:10px">Latest on ${esc(s)}</h2><div class="card" id="news"><p class="empty">Loading stories</p></div></section><section style="--o:7">${part('returns')}</section>${part('earnings', 'o8')}` : ''}</div>
-     <div>${db.apiKey ? `<section style="--o:4">${part('stats')}</section>${part('ratios', 'o5')}${part('peers', 'o6')}` : `<section style="--o:3">${keyCard()}</section>`}</div></div>`;
+     <section style="--o:2">${part('position')}</section>${db.apiKey ? `<section style="--o:3"><h2 style="margin-bottom:10px">Latest on ${esc(s)}</h2><div class="card" id="news"><p class="empty">Loading stories</p></div></section><section style="--o:7">${part('returns')}</section>${part('earnings', 'o8')}${part('insiders', 'o8')}` : ''}</div>
+     <div>${db.apiKey ? `<section style="--o:4">${part('stats')}</section>${part('ratings', 'o5')}${part('ratios', 'o5')}${part('peers', 'o6')}` : `<section style="--o:3">${keyCard()}</section>`}</div></div>`;
   },
   settings: () => `<h1>Settings</h1><div class="cols"><div><section class="card pad"><h2>Price key</h2><p class="dim" style="margin-top:6px">Make a free account at <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io</a> and paste the API key from your dashboard. It is saved only in this browser.</p>
     <form id="keyform"><label class="field"><span>Finnhub API key</span><input name="key" type="password" autocomplete="off" spellcheck="false" value="${esc(db.apiKey)}"></label><p class="err" id="keyerr" role="alert"></p><div class="btns"><button class="btn">Check and save</button>${db.apiKey ? '<button type="button" class="btn bad" data-act="dropkey">Remove key</button>' : ''}</div></form></section>
@@ -337,7 +364,7 @@ function show(top = true) {
   if (top) scrollTo(0, 0);
   const chip = $('.chips [aria-current]'); if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - 80; // on a phone the chosen account can start off screen
   const held = [...new Set(allHoldings().map(h => h.symbol))];
-  mk.want({ markets: [...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: held, account: [...new Set([...(db.accounts[arg]?.holdings || []).map(h => h.symbol), ...held])], watchlist: db.watch, stock: [arg] }[page] || []);
+  mk.want({ markets: [...SECTORS.map(s => s[0]), ...held, ...db.watch], portfolio: held, account: [...new Set([...(db.accounts[arg]?.holdings || []).map(h => h.symbol), ...held])], watchlist: db.watch, stock: [arg, ...(db.histKey ? ['SPY'] : [])] }[page] || []);
   redraw();
   follow();
   if (!db.apiKey) return;
