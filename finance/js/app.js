@@ -3,6 +3,9 @@ import { readHoldings, toNumber, toSymbol, merge } from './importer.js';
 import { summarize } from './portfolio.js';
 import * as mk from './market.js';
 import * as sy from './sync.js';
+
+// Another site could show this page inside its own and trick someone into tapping it. GitHub Pages cannot forbid that, so the page refuses.
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Tickerbook does not run inside another page.'); }
 import { returns, range, avgVolume, intraday, back } from './stats.js';
 
 const $ = s => document.querySelector(s);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Vault, simplify } from '../src/index.js';
+import worker, { Vault, simplify, visitor } from '../src/index.js';
 
 const APP = 'https://app.test', PASS = 'correct horse battery';
 function setup(plaid, extra = {}) {
@@ -8,7 +8,7 @@ function setup(plaid, extra = {}) {
   const env = { APP_ORIGIN: APP, PLAID_ENV: 'production', PASSCODE: PASS, PLAID_CLIENT_ID: 'id', PLAID_SECRET: 'top-secret', ...extra }, vault = new Vault({ storage }, env), calls = [];
   env.VAULT = { idFromName: x => x, get: () => ({ fetch: (u, o) => vault.fetch(new Request(u, o)) }) };
   globalThis.fetch = async (u, o) => { const p = new URL(u).pathname, b = JSON.parse(o.body); calls.push([p, b]); const [s, j] = plaid(p, b); return Response.json(j, { status: s }); };
-  const call = async (path, body = {}, { pass = PASS, origin = APP, method = 'POST', ip = '1' } = {}) => { const r = await worker.fetch(new Request('https://srv.test' + path, { method, body: method === 'POST' ? JSON.stringify(body) : undefined, headers: { Origin: origin, Authorization: 'Bearer ' + pass, 'CF-Connecting-IP': ip } }), env); return { status: r.status, body: r.status === 204 ? null : await r.json(), text: '' }; };
+  const call = async (path, body = {}, { pass = PASS, origin = APP, method = 'POST', ip = '1' } = {}) => { const r = await worker.fetch(new Request('https://srv.test' + path, { method, body: method === 'POST' ? JSON.stringify(body) : undefined, headers: { 'Content-Length': String(JSON.stringify(body).length), Origin: origin, Authorization: 'Bearer ' + pass, 'CF-Connecting-IP': ip } }), env); return { status: r.status, body: r.status === 204 ? null : await r.json(), text: '' }; };
   return { call, calls, m };
 }
 const H = { accounts: [{ account_id: 'a', type: 'investment' }, { account_id: 'b', type: 'investment' }, { account_id: 'bank', type: 'depository' }],
@@ -26,6 +26,14 @@ test('nothing answers without the passcode, and guessing is locked out per addre
   assert.equal((await call('/sync', {}, { ip: '2' })).status, 200);
   assert.equal(calls.length, 0);
 });
+test('switching IPv6 addresses does not avoid the lockout', async () => {
+  assert.equal(visitor('2001:db8:0:7::1'), visitor('2001:0db8:0000:0007:aaaa:bbbb:cccc:dddd'));
+  assert.notEqual(visitor('2001:db8:0:7::1'), visitor('2001:db8:0:8::1')); assert.equal(visitor('203.0.113.9'), '203.0.113.9');
+  const { call } = setup(() => [200, {}]);
+  for (let i = 0; i < 10; i++) await call('/sync', {}, { pass: 'wrong', ip: '2001:db8:0:7::' + i });
+  assert.equal((await call('/sync', {}, { ip: '2001:db8:0:7::ff' })).status, 429);
+});
+test('oversized requests are refused', async () => { assert.equal((await setup(() => []).call('/connect', { broker: 'x'.repeat(3000) })).status, 413); });
 test('other websites, missing keys and short passcodes are refused', async () => {
   assert.equal((await setup(() => []).call('/sync', {}, { origin: 'https://evil.test' })).status, 403);
   assert.equal((await setup(() => [], { PLAID_SECRET: '' }).call('/sync')).body.error, 'setup');

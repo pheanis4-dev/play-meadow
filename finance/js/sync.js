@@ -1,5 +1,5 @@
 // Talks to the private server that holds the Plaid connections. See finance-server/README.md.
-import { db, save, BROKERS } from './store.js';
+import { db, save, clean, BROKERS } from './store.js';
 
 export const WORDS = {
   offline: 'Could not reach your server. Check the address and your connection.', passcode: 'Your server did not accept that passcode.', locked: 'Too many wrong passcodes. Wait 15 minutes and try again.',
@@ -27,7 +27,8 @@ export function apply(brokers) {
     a.auto = true;
     a.issue = n.error || null;
     if (n.error) continue; // keep the last good holdings
-    Object.assign(a, { holdings: n.holdings, cash: n.cash, other: n.other, asOf: n.asOf, updated: Date.now() });
+    const { holdings, cash, other, asOf } = clean({ accounts: { [id]: n } }).accounts[id]; // the same checks as a backup file
+    Object.assign(a, { holdings, cash, other, asOf, updated: Date.now() });
   }
   return save();
 }

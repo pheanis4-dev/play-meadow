@@ -16,3 +16,7 @@ test('the passcode never goes into a backup, and only https servers are kept', (
   assert.ok(!backup().includes('hidden-pass'));
   assert.equal(clean({ server: { url: 'http://x.test', pass: 'a' } }).server, null);
 });
+test('bad data from a server is dropped, not shown', () => {
+  apply({ m1: { holdings: [{ symbol: '<img src=x>', shares: 1 }, { symbol: 'VTI', shares: '9' }, { symbol: 'VOO', shares: 1, cost: null, price: 5 }], cash: '<b>', other: null, asOf: '<i>' } });
+  const a = db.accounts.m1; assert.deepEqual(a.holdings.map(h => h.symbol), ['VOO']); assert.equal(a.cash, 0); assert.equal(a.asOf, null);
+});
