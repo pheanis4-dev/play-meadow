@@ -4,6 +4,8 @@
 name = "play-meadow"
 main = "finance-server/src/index.js"
 compatibility_date = "2026-12-01"
+# Values added in Cloudflare survive the next update even if they were saved as Text.
+keep_vars = true
 workers_dev = true
 
 [vars]
