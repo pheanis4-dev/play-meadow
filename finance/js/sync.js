@@ -29,8 +29,8 @@ export function apply(brokers) {
     a.auto = true;
     a.issue = n.error || null;
     if (n.error) continue; // keep the last good holdings
-    const { holdings, cash, other, asOf } = clean({ accounts: { [id]: n } }).accounts[id]; // the same checks as a backup file
-    Object.assign(a, { holdings, cash, other, asOf, updated: Date.now() });
+    const { holdings, cash, other, extras, asOf } = clean({ accounts: { [id]: n } }).accounts[id]; // the same checks as a backup file
+    Object.assign(a, { holdings, cash, other, extras, asOf, updated: Date.now() });
   }
   return save();
 }

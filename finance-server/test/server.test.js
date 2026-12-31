@@ -17,7 +17,7 @@ const H = { accounts: [{ account_id: 'a', type: 'investment' }, { account_id: 'b
     { account_id: 'a', security_id: 'k', quantity: 1, cost_basis: null, institution_price: 500, institution_value: 500 }, { account_id: 'a', security_id: 'c', quantity: 25.5, institution_price: 1, institution_value: 25.5 }, { account_id: 'a', security_id: 'x', quantity: 0.1, institution_price: 50000, institution_value: 5000 }, { account_id: 'bank', security_id: 'c', quantity: 9, institution_value: 9 }] };
 
 test('holdings are merged, and cash and crypto kept apart', () => {
-  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, foreign: 0, asOf: '2026-12-29' });
+  assert.deepEqual(simplify(H), { holdings: [{ symbol: 'VTI', shares: 3.5, cost: 750, price: 300 }, { symbol: 'BRK.B', shares: 1, cost: null, price: 500 }], cash: 25.5, other: 5000, extras: [{ kind: 'crypto', name: 'Bitcoin', amount: 0.1, value: 5000 }], foreign: 0, asOf: '2026-12-29' });
 });
 test('nothing answers without the passcode, and guessing is locked out per address', async () => {
   const { call, calls } = setup(() => [200, {}]);
@@ -104,4 +104,14 @@ test('key names work however a phone capitalizes them, and the exact name wins',
   assert.equal((await setup(() => [], { ...none, Passcode: PASS + ' ', Plaid_client_id: 'a', 'Plaid secret': 'b' }).call('/sync')).status, 200);
   assert.equal((await setup(() => [], { Passcode: 'another long passcode' }).call('/sync', {}, { pass: 'another long passcode' })).status, 401);
   assert.equal((await setup(() => [], { ...none, Pass: PASS }).call('/sync')).body.error, 'no-passcode');
+});
+test('crypto that a broker files as cash is not cash', () => {
+  const run = (h, s, a = {}) => simplify({ accounts: [{ account_id: 'a', type: 'investment', name: 'Individual', ...a }], securities: [{ security_id: 's', type: 'cash', is_cash_equivalent: true, ...s }], holdings: [{ account_id: 'a', security_id: 's', quantity: 0.026, institution_price: null, institution_value: 2600, ...h }] });
+  for (const [h, s, a, name] of [
+    [{}, { ticker_symbol: 'CUR:BTC', name: 'Bitcoin' }, {}, 'Bitcoin'], [{ unofficial_currency_code: 'BTC' }, {}, {}, 'Bitcoin'], [{}, { ticker_symbol: 'BTC' }, {}, 'Bitcoin'],
+    [{ institution_price: 100000 }, { name: 'Bitcoin' }, {}, 'Bitcoin'], [{ institution_price: 1, quantity: 2600 }, { ticker_symbol: 'CUR:USD', name: 'U S Dollar' }, { name: 'Robinhood Crypto' }, 'Crypto'], [{}, { type: null, name: 'Bitcoin' }, {}, 'Bitcoin'],
+  ]) { const r = run(h, s, a); assert.equal(r.cash, 0, JSON.stringify([h, s, a])); assert.equal(r.other, 2600); assert.deepEqual([r.extras[0].kind, r.extras[0].name], ['crypto', name]); }
+  assert.equal(run({ institution_price: 1, quantity: 2600 }, { ticker_symbol: 'CUR:USD', name: 'U S Dollar' }).cash, 2600);
+  assert.equal(run({ institution_price: 1, quantity: 2600 }, { type: 'mutual fund', ticker_symbol: 'SPAXX', name: 'Government Money Market' }).cash, 2600);
+  assert.equal(run({ institution_price: 60 }, { type: 'etf', is_cash_equivalent: false, ticker_symbol: 'IBIT', name: 'iShares Bitcoin Trust' }).holdings[0].symbol, 'IBIT');
 });

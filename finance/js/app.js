@@ -113,7 +113,7 @@ live.syncing = () => (db.server && sy.state.problem ? `<p class="note">Your acco
 live.total = () => {
   const s = sum();
   return `<p class="dim">${only() ? 'Market value' : 'All accounts'}</p><p class="hero">${usd(s.value)}</p><div class="facts"><div><span>Today</span><b class="${tone(s.day)}">${arrow(s.day)}${signed(s.day)} (${pct(s.dayPct)})</b></div>
-  ${s.gainPct === null ? '' : `<div><span>Total gain</span><b class="${tone(s.gain)}">${arrow(s.gain)}${signed(s.gain)} (${pct(s.gainPct)})</b></div>`}${s.cash ? `<div><span>Cash</span><b>${usd(s.cash)}</b></div>` : ''}${s.other ? `<div><span>Crypto, bonds and other</span><b>${usd(s.other)}</b></div>` : ''}</div>
+  ${s.gainPct === null ? '' : `<div><span>Total gain</span><b class="${tone(s.gain)}">${arrow(s.gain)}${signed(s.gain)} (${pct(s.gainPct)})</b></div>`}${s.cash ? `<div><span>Cash</span><b>${usd(s.cash)}</b></div>` : ''}${s.crypto ? `<div><span>Crypto</span><b>${usd(s.crypto)}</b></div>` : ''}${Math.abs(s.other - s.crypto) >= 0.01 ? `<div><span>Bonds, options and other</span><b>${usd(s.other - s.crypto)}</b></div>` : ''}</div>
   ${s.estimated || s.unknownCost ? `<p class="small dim" style="margin-top:10px">${s.estimated ? `${s.estimated} ${s.estimated === 1 ? 'holding has' : 'holdings have'} no live price, so the last imported price or your cost is used. ` : ''}${s.unknownCost ? `Total gain leaves out ${s.unknownCost} ${s.unknownCost === 1 ? 'holding' : 'holdings'} with no known cost.` : ''}</p>` : ''}`;
 };
 live.brokers = () => {
@@ -128,7 +128,7 @@ live.holdings = () => {
   s.rows.sort((a, b) => by(b) - by(a));
   const th = (k, t) => `<th aria-sort="${sort === k ? 'descending' : 'none'}"><button data-act="sort" data-k="${k}">${t}${sort === k ? ' ↓' : ''}</button></th>`;
   if (only()) {
-    const extra = [['Cash', s.cash], ['Other', s.other]].filter(x => x[1]).map(([n, v]) => `<tr><td><b>${n}</b></td><td></td><td class="wide"></td><td class="wide"></td><td></td><td>${usd(v)}</td></tr>`).join('');
+    const extra = [...s.extras.map(e => [e.name, e.value, e.amount]), ['Cash', s.cash]].filter(x => x[1]).map(([n, v, q]) => `<tr><td><b>${esc(n)}</b></td><td>${q ? q.toLocaleString('en-US', { maximumFractionDigits: 8 }) : ''}</td><td class="wide"></td><td class="wide"></td><td></td><td>${usd(v)}</td></tr>`).join('');
     return `<table><thead><tr><th>Ticker</th><th>Shares</th><th class="wide">Price</th><th class="wide">Today</th>${th('gain', 'Gain')}${th('value', 'Market value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a></td><td>${qty(r.shares)}</td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td><td class="wide ${tone(r.day)}">${r.live ? pct(r.dp) : '–'}</td><td class="${tone(r.gain ?? 0)}">${r.gainPct === null ? '–' : pct(r.gainPct)}<small class="${tone(r.gain ?? 0)}">${r.gain === null ? '' : signed(r.gain)}</small></td><td>${usd(r.value)}</td></tr>`).join('')}${extra}</tbody></table>`;
   }
   return `<table><thead><tr><th>Holding</th><th class="wide">Price</th>${th('day', 'Today')}${th('gain', 'Gain')}${th('value', 'Value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a><small><span class="dots">${r.brokers.map(b => `<i class="dot" style="background:var(--${b})" role="img" aria-label="${brokerName(b)}" title="${brokerName(b)}"></i>`).join('')}</span>${qty(r.shares)} sh</small></td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td>
@@ -321,7 +321,7 @@ const pages = {
     <section class="card pad"><h2>Backup</h2><p class="dim" style="margin:6px 0 14px">Your holdings are stored only on this device. Save a backup to move them to another device, or in case the browser clears its data. The backup leaves out your keys and passcode.</p><div class="btns"><button class="btn alt" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept=".json,application/json" hidden></label><button class="btn bad" data-act="wipe">Erase everything</button></div></section></div>
     <footer>Prices can be delayed or wrong. Check your broker before you trade. The strip at the top comes from TradingView and can differ a little from the official index levels. It shows the Nasdaq 100, because the Nasdaq Composite is not offered free. Sector figures are the prices of the Select Sector funds. Tickerbook is not connected to or endorsed by any broker.</footer></div>`,
 };
-const NAV = [['', 'Markets', '<path d="M4 17l5-6 4 3 7-9M15 5h5v5"/>'], ['portfolio', 'Portfolio', '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>'], ['watchlist', 'Watchlist', '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7l5.6-.7z"/>'], ['news', 'News', '<path d="M5 5h14v14H5zM8.5 9h7M8.5 12h7M8.5 15h4"/>']];
+const NAV = [['', 'Markets', '<path d="M4 17l5-6 4 3 7-9M15 5h5v5"/>'], ['portfolio', 'Portfolio', '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>'], ['watchlist', 'Watchlist', '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7l5.6-.7z"/>']];
 
 function show(top = true) {
   const [a = '', b = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -331,7 +331,7 @@ function show(top = true) {
   const page = broker ? 'account' : a === 's' && arg ? 'stock' : ['portfolio', 'watchlist', 'news', 'settings'].includes(a) ? a : 'markets';
   route = { page, arg };
   document.title = (page === 'markets' ? '' : (page === 'stock' ? arg : page === 'account' ? brokerName(arg) : page[0].toUpperCase() + page.slice(1)) + ' · ') + 'Tickerbook';
-  $('#nav').innerHTML = NAV.map(([h, n, p]) => `<a href="#/${h}" ${(h || 'markets') === (page === 'account' ? 'portfolio' : page) ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</a>`).join('');
+  $('#nav').innerHTML = NAV.map(([h, n, p]) => `<a href="#/${h}" ${(h || 'markets') === ({ account: 'portfolio', news: 'markets' }[page] || page) ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</a>`).join('');
   $('#main').innerHTML = pages[page](arg);
   if (page === 'stock' && D.s !== arg) { D = {}; span = '1D'; }
   if (top) scrollTo(0, 0);
@@ -435,7 +435,7 @@ function saveBroker(f) {
   const cash = f.cash.value.trim() ? toNumber(f.cash.value) : 0;
   if (cash === null) { err.textContent = 'Enter cash as a number, such as 1250.00.'; return; }
   if (draft?.holdings.length) a.holdings = f.mode?.value === 'add' ? merge([...a.holdings, ...draft.holdings]) : draft.holdings;
-  a.cash = cash; a.other = 0; a.updated = Date.now();
+  a.cash = cash; a.other = 0; a.extras = []; a.updated = Date.now();
   navigator.storage?.persist?.().catch(() => {});
   sheet.close(); keep(`${brokerName(f.dataset.b)} saved`); show(false); snapshot();
 }
@@ -478,7 +478,7 @@ const acts = {
   watch: (d, el) => { const on = db.watch.includes(d.s); db.watch = on ? db.watch.filter(s => s !== d.s) : [...db.watch, d.s]; if (!el.closest('[data-live]')) el.textContent = on ? 'Watch' : 'Watching'; redraw(); keep(on ? `${d.s} removed from your watchlist` : `${d.s} added to your watchlist`); },
   unwatch: d => { db.watch = db.watch.filter(s => s !== d.s); keep(`${d.s} removed`); redraw(); if (route.page === 'watchlist' && db.apiKey) watchNews(); },
   remove: d => { const a = db.accounts[d.b]; a.holdings = a.holdings.filter(h => h.symbol !== d.s); a.updated = Date.now(); sheet.close(); keep(`${d.s} removed`); show(false); snapshot(); },
-  clear: d => { if (!confirm(`Clear all ${brokerName(d.b)} holdings and cash from this app?`)) return; db.accounts[d.b] = { holdings: [], cash: 0, other: 0, updated: null, auto: false, asOf: null, issue: null }; sheet.close(); keep(`${brokerName(d.b)} cleared`); show(false); snapshot(); },
+  clear: d => { if (!confirm(`Clear all ${brokerName(d.b)} holdings and cash from this app?`)) return; db.accounts[d.b] = { holdings: [], cash: 0, other: 0, extras: [], updated: null, auto: false, asOf: null, issue: null }; sheet.close(); keep(`${brokerName(d.b)} cleared`); show(false); snapshot(); },
   dropkey: () => { db.apiKey = ''; mk.state.problem = null; mk.state.open = null; keep('Price key removed'); show(false); },
   wipe: () => { if (confirm('Erase your holdings, history, watchlist and price key from this device? This cannot be undone.')) { wipe(); location.hash = '#/'; location.reload(); } },
   backup: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([backup()], { type: 'application/json' })); a.download = `tickerbook-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
