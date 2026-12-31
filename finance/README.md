@@ -19,6 +19,7 @@ Do not put the key or a holdings file in this repository. It is public.
 - Holdings, history and the key are kept in the browser's local storage. Each key goes only to its own service, together with the symbols being looked up.
 - The strip of indexes, bitcoin and gold, the heat map, and stock charts when there is no history key are TradingView frames. The page's security policy blocks all outside scripts.
 - `js/market.js` keeps calls under Finnhub's free limit and refreshes prices about once a minute while the market is open.
+- The Dow, S&P 500 and Nasdaq tiles come through your own private server, from Yahoo Finance's unofficial feed. Without a server they are hidden.
 - When any file changes, change `CACHE` in `sw.js` so phones pick up the new version.
 
 Run the tests with `node --test` in this folder.

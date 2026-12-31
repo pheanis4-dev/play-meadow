@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Vault, simplify, visitor, tidyNews } from '../src/index.js';
+import worker, { Vault, simplify, readIndex, visitor, tidyNews } from '../src/index.js';
 
 const APP = 'https://app.test', PASS = 'correct horse battery';
 function setup(plaid, extra = {}) {
@@ -120,4 +120,14 @@ test('coins are priced live, and look-alikes and stale prices are ignored', asyn
   globalThis.fetch = async u => { const c = /chart\/(\w+)-USD/.exec(u)[1]; return meta[c] ? Response.json({ chart: { result: [{ meta: meta[c] }] } }) : new Response('Not found', { status: 404 }); };
   assert.deepEqual((await call('/coins', { codes: ['BTC', 'FUND', 'OLD', 'NOPE'] })).body.coins, { BTC: { price: 51000, change: 1000 } });
   assert.equal((await call('/coins', { codes: ['../x'] })).status, 400); assert.equal((await call('/coins', { codes: ['BTC'] }, { pass: 'no' })).status, 401);
+});
+test('index charts: gaps skipped, room left while open, last good answer kept', async () => {
+  const mk = (over = {}) => ({ meta: { instrumentType: 'INDEX', regularMarketPrice: 110, chartPreviousClose: 100, regularMarketTime: 1300, currentTradingPeriod: { regular: { start: 1000, end: 9000 } }, ...over }, timestamp: [1000, 1300, 1600], indicators: { quote: [{ close: [101, null, 110.004] }] } });
+  assert.deepEqual(readIndex(mk()), { price: 110, before: 100, time: 1300, end: 9000, points: [[1000, 101], [1600, 110]] });
+  assert.equal(readIndex(mk({ currentTradingPeriod: { regular: { start: 90000, end: 99000 } } })).end, 1600);
+  assert.equal(readIndex(mk({ instrumentType: 'ETF' })), null); assert.equal(readIndex(undefined), null);
+  const { call } = setup(() => []); let tries = 0;
+  globalThis.fetch = async u => (/GSPC/.test(u) && ++tries === 1 ? new Response('Too Many Requests', { status: 429 }) : Response.json({ chart: { result: [mk()] } }));
+  assert.deepEqual(Object.keys((await call('/indexes', {})).body.indexes).sort(), ['DJI', 'GSPC', 'IXIC']); assert.equal(tries, 2);
+  assert.equal((await call('/indexes', {}, { pass: 'no' })).status, 401);
 });
