@@ -114,7 +114,7 @@ live.total = () => {
   const s = sum();
   return `<p class="dim">${only() ? 'Market value' : 'All accounts'}</p><p class="hero">${usd(s.value)}</p><div class="facts"><div><span>Today</span><b class="${tone(s.day)}">${arrow(s.day)}${signed(s.day)} (${pct(s.dayPct)})</b></div>
   ${s.gainPct === null ? '' : `<div><span>Total gain</span><b class="${tone(s.gain)}">${arrow(s.gain)}${signed(s.gain)} (${pct(s.gainPct)})</b></div>`}${s.cash ? `<div><span>Cash</span><b>${usd(s.cash)}</b></div>` : ''}${s.crypto ? `<div><span>Crypto</span><b>${usd(s.crypto)}</b></div>` : ''}${Math.abs(s.other - s.crypto) >= 0.01 ? `<div><span>Bonds, options and other</span><b>${usd(s.other - s.crypto)}</b></div>` : ''}</div>
-  ${s.estimated || s.unknownCost ? `<p class="small dim" style="margin-top:10px">${s.estimated ? `${s.estimated} ${s.estimated === 1 ? 'holding has' : 'holdings have'} no live price, so the last imported price or your cost is used. ` : ''}${s.unknownCost ? `Total gain leaves out ${s.unknownCost} ${s.unknownCost === 1 ? 'holding' : 'holdings'} with no known cost.` : ''}</p>` : ''}`;
+  ${s.estimated || s.unknownCost ? `<p class="small dim" style="margin-top:10px">${s.estimated ? `No live price for ${s.notLive.length > 3 ? `${s.notLive.length} holdings` : esc(s.notLive.join(', '))}, so the last known price or your cost is used. ` : ''}${s.unknownCost ? `Total gain leaves out ${s.unknownCost} ${s.unknownCost === 1 ? 'holding' : 'holdings'} with no known cost.` : ''}</p>` : ''}`;
 };
 live.brokers = () => {
   const s = summarize(db.accounts, Q), on = BROKERS.filter(b => s.byBroker[b.id] > 0);
@@ -128,7 +128,7 @@ live.holdings = () => {
   s.rows.sort((a, b) => by(b) - by(a));
   const th = (k, t) => `<th aria-sort="${sort === k ? 'descending' : 'none'}"><button data-act="sort" data-k="${k}">${t}${sort === k ? ' ↓' : ''}</button></th>`;
   if (only()) {
-    const extra = [...s.extras.map(e => [e.name, e.value, e.amount]), ['Cash', s.cash]].filter(x => x[1]).map(([n, v, q]) => `<tr><td colspan="2"><b style="overflow-wrap:anywhere">${esc(n)}</b>${q ? `<small>${q.toLocaleString('en-US', { maximumFractionDigits: 8 })}</small>` : ''}</td><td class="wide"></td><td class="wide"></td><td></td><td>${usd(v)}</td></tr>`).join('');
+    const extra = [...s.extras.map(e => [e.name, e.value, e.amount, e]), ['Cash', s.cash, 0, {}]].filter(x => Math.abs(x[1]) >= 0.005).map(([n, v, q, e]) => `<tr><td colspan="2"><b style="overflow-wrap:anywhere">${esc(n)}</b>${q ? `<small>${q.toLocaleString('en-US', { maximumFractionDigits: 8 })}${e.price ? ` at ${usd(e.price, e.price < 1 ? 4 : 2)}` : ''}</small>` : ''}</td><td class="wide">${e.price ? usd(e.price, e.price < 1 ? 4 : 2) : ''}</td><td class="wide ${tone(e.day ?? 0)}">${e.price ? pct(e.dp) : ''}</td><td></td><td>${usd(v)}</td></tr>`).join('');
     return `<table><thead><tr><th>Ticker</th><th>Shares</th><th class="wide">Price</th><th class="wide">Today</th>${th('gain', 'Gain')}${th('value', 'Market value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a></td><td>${qty(r.shares)}</td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td><td class="wide ${tone(r.day)}">${r.live ? pct(r.dp) : '–'}</td><td class="${tone(r.gain ?? 0)}">${r.gainPct === null ? '–' : pct(r.gainPct)}<small class="${tone(r.gain ?? 0)}">${r.gain === null ? '' : signed(r.gain)}</small></td><td>${usd(r.value)}</td></tr>`).join('')}${extra}</tbody></table>`;
   }
   return `<table><thead><tr><th>Holding</th><th class="wide">Price</th>${th('day', 'Today')}${th('gain', 'Gain')}${th('value', 'Value')}</tr></thead><tbody>${s.rows.map(r => `<tr data-go="${esc(link(r.symbol))}"><td><a href="${esc(link(r.symbol))}">${esc(r.symbol)}</a><small><span class="dots">${r.brokers.map(b => `<i class="dot" style="background:var(--${b})" role="img" aria-label="${brokerName(b)}" title="${brokerName(b)}"></i>`).join('')}</span>${qty(r.shares)} sh</small></td><td class="wide">${usd(r.price)}${r.live ? '' : '<small>not live</small>'}</td>
@@ -376,7 +376,7 @@ function brokerSheet(id) {
   draft = null;
   if (a.auto) {
     openSheet(`<form>${head(b.name)}<p class="dim">${b.name} is connected. Its holdings update when you open Tickerbook.</p>${a.issue ? `<p class="note" style="margin-top:12px">${esc(sy.words(a.issue))}</p>` : ''}
-     <div id="joinbox" data-b="${id}"></div><div class="btns"><button type="button" class="btn ${a.issue === 'plaid:ITEM_LOGIN_REQUIRED' ? 'alt' : ''}" data-act="syncnow">Update now</button><button type="button" class="btn ${a.issue === 'plaid:ITEM_LOGIN_REQUIRED' ? '' : 'alt'}" data-act="join" data-b="${id}">Sign in again</button>${a.cashItems?.length ? `<button type="button" class="btn alt" data-act="cashwhat" data-b="${id}">Cash details</button>` : ''}<button type="button" class="btn bad" data-act="unjoin" data-b="${id}">Disconnect</button></div></form>`);
+     <div id="joinbox" data-b="${id}"></div><div class="btns"><button type="button" class="btn ${a.issue === 'plaid:ITEM_LOGIN_REQUIRED' ? 'alt' : ''}" data-act="syncnow">Update now</button><button type="button" class="btn ${a.issue === 'plaid:ITEM_LOGIN_REQUIRED' ? '' : 'alt'}" data-act="join" data-b="${id}">Sign in again</button><button type="button" class="btn bad" data-act="unjoin" data-b="${id}">Disconnect</button></div></form>`);
     return;
   }
   openSheet(`<form id="bform" data-b="${id}">${head(b.name)}${db.server ? `<div id="joinbox" data-b="${id}"><p class="small dim">Sign in with ${b.name} on Plaid’s secure page. Tickerbook never sees your password and cannot trade.</p><div class="btns" style="margin:12px 0 22px"><button type="button" class="btn" data-act="join" data-b="${id}">Connect ${b.name}</button></div></div><p class="lab">Or add it by hand</p>` : ''}<p class="small dim">${esc(b.how)}</p>
@@ -386,12 +386,6 @@ function brokerSheet(id) {
    ${a.holdings.length ? `<fieldset id="mode" style="border:0;padding:0;margin:8px 0" hidden><legend class="lab">You already have ${a.holdings.length} ${a.holdings.length === 1 ? 'holding' : 'holdings'} here</legend><label class="radio"><input type="radio" name="mode" value="replace" checked> Replace them</label><label class="radio"><input type="radio" name="mode" value="add"> Add to them (a second account at ${b.name})</label></fieldset>` : ''}
    <label class="field"><span>Cash (USD)</span><input name="cash" inputmode="decimal" value="${a.cash || ''}" placeholder="0.00"></label>
    <p class="err" role="alert"></p><div class="btns"><button class="btn">Save</button>${a.updated ? `<button type="button" class="btn bad" data-act="clear" data-b="${id}">Clear this account</button>` : ''}</div></form>`);
-}
-function cashSheet(id) {
-  const a = db.accounts[id];
-  openSheet(`<form>${head(`How ${brokerName(id)} reports cash`)}<p class="dim">You only need this if crypto is being counted as cash. Your choice is remembered.</p>${a.cashItems.map((c, i) => `<div style="padding:16px 0;border-top:1px solid var(--line);margin-top:14px"><p><b>${usd(c.value)}</b> ${a.relabel[c.key] ? `counted as <b>${esc(a.relabel[c.key])}</b>` : 'counted as cash'}</p>
-     <p class="small dim" style="margin-top:4px">${esc([['Name', c.name], ['Symbol', c.ticker], ['Type', c.type], ['Price', c.price ?? ''], ['Amount', c.amount ?? ''], ['Cash available in the account', c.available ?? ''], ['Account', c.account], ['Account type', c.accountType]].filter(x => x[1] !== '').map(x => x.join(': ')).join('. '))}</p>
-     <div class="btns" style="margin-top:10px">${a.relabel[c.key] ? `<button type="button" class="btn alt" data-act="relabel" data-b="${id}" data-i="${i}" data-n="">Count as cash</button>` : ['Bitcoin', 'Other crypto'].map((n, k) => `<button type="button" class="btn ${k ? 'alt' : ''}" data-act="relabel" data-b="${id}" data-i="${i}" data-n="${n}">Count as ${n === 'Bitcoin' ? n : 'other crypto'}</button>`).join('')}</div></div>`).join('')}</form>`);
 }
 // Plaid's page opens from a link the person taps, because phones block pages that open by themselves.
 async function join(id) {
@@ -420,6 +414,7 @@ async function watchJoin(id, box) {
 }
 async function syncNow() {
   const ok = await sy.sync();
+  priceCoins();
   if (route.page === 'portfolio' || route.page === 'account') show(false); else redraw();
   snapshot();
   return ok;
@@ -441,7 +436,7 @@ function saveBroker(f) {
   const cash = f.cash.value.trim() ? toNumber(f.cash.value) : 0;
   if (cash === null) { err.textContent = 'Enter cash as a number, such as 1250.00.'; return; }
   if (draft?.holdings.length) a.holdings = f.mode?.value === 'add' ? merge([...a.holdings, ...draft.holdings]) : draft.holdings;
-  a.cash = cash; a.other = 0; a.extras = []; a.cashItems = []; a.updated = Date.now();
+  a.cash = cash; a.other = 0; a.extras = []; a.updated = Date.now();
   navigator.storage?.persist?.().catch(() => {});
   sheet.close(); keep(`${brokerName(f.dataset.b)} saved`); show(false); snapshot();
 }
@@ -469,8 +464,6 @@ function saveHolding(f) {
 const acts = {
   close: () => sheet.close(),
   broker: d => brokerSheet(d.b),
-  cashwhat: d => cashSheet(d.b),
-  relabel: d => { const a = db.accounts[d.b], c = a.cashItems[d.i]; if (d.n) a.relabel[c.key] = d.n; else delete a.relabel[c.key]; sheet.close(); keep(d.n ? `Counted as ${d.n}` : 'Counted as cash'); show(false); },
   join: d => join(d.b),
   syncnow: async () => { sheet.close(); toast('Updating your accounts'); toast(await syncNow() ? 'Accounts updated' : sy.words(sy.state.problem)); },
   unjoin: async d => {
@@ -486,7 +479,7 @@ const acts = {
   watch: (d, el) => { const on = db.watch.includes(d.s); db.watch = on ? db.watch.filter(s => s !== d.s) : [...db.watch, d.s]; if (!el.closest('[data-live]')) el.textContent = on ? 'Watch' : 'Watching'; redraw(); keep(on ? `${d.s} removed from your watchlist` : `${d.s} added to your watchlist`); },
   unwatch: d => { db.watch = db.watch.filter(s => s !== d.s); keep(`${d.s} removed`); redraw(); if (route.page === 'watchlist' && db.apiKey) watchNews(); },
   remove: d => { const a = db.accounts[d.b]; a.holdings = a.holdings.filter(h => h.symbol !== d.s); a.updated = Date.now(); sheet.close(); keep(`${d.s} removed`); show(false); snapshot(); },
-  clear: d => { if (!confirm(`Clear all ${brokerName(d.b)} holdings and cash from this app?`)) return; db.accounts[d.b] = { holdings: [], cash: 0, other: 0, extras: [], cashItems: [], relabel: {}, updated: null, auto: false, asOf: null, issue: null }; sheet.close(); keep(`${brokerName(d.b)} cleared`); show(false); snapshot(); },
+  clear: d => { if (!confirm(`Clear all ${brokerName(d.b)} holdings and cash from this app?`)) return; db.accounts[d.b] = { holdings: [], cash: 0, other: 0, extras: [], updated: null, auto: false, asOf: null, issue: null }; sheet.close(); keep(`${brokerName(d.b)} cleared`); show(false); snapshot(); },
   dropkey: () => { db.apiKey = ''; mk.state.problem = null; mk.state.open = null; keep('Price key removed'); show(false); },
   wipe: () => { if (confirm('Erase your holdings, history, watchlist and price key from this device? This cannot be undone.')) { wipe(); location.hash = '#/'; location.reload(); } },
   backup: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([backup()], { type: 'application/json' })); a.download = `tickerbook-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
@@ -590,6 +583,8 @@ $('#tape').innerHTML = `<iframe title="S&amp;P 500, Dow, Nasdaq 100, bitcoin and
 mk.start(refresh);
 show();
 // Brokers' figures change about once a day, so every half hour is plenty.
+const priceCoins = () => mk.coins([...new Set(BROKERS.flatMap(b => (db.accounts[b.id].extras || []).filter(e => e.kind === 'crypto' && e.code && e.amount > 0).map(e => e.code)))]);
+priceCoins(); setInterval(priceCoins, 60000); document.addEventListener('visibilitychange', priceCoins);
 const autoSync = () => { if (db.server && !document.hidden && !sheet.open && Date.now() - sy.state.at > 30 * 60000) syncNow(); };
 autoSync(); setInterval(autoSync, 60000); document.addEventListener('visibilitychange', autoSync);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

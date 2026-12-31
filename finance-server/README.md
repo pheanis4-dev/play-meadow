@@ -21,7 +21,7 @@ Never put the Plaid secret or the passcode in a file, a chat or a GitHub page.
 
 - The free Plaid plan allows 10 connections in total. Disconnecting does not give one back, so use **Sign in again** to repair an account.
 - Plaid checks most brokers about once a day, usually overnight. Tickerbook updates prices itself.
-- Crypto, options and bonds are listed by name with the value your broker last reported, not a live price.
+- Crypto, options and bonds are listed by name with the value your broker last reported. Crypto is priced live from Yahoo Finance's unofficial feed.
 - Accounts held in a currency other than US dollars are left out.
 - The server also fetches headlines with pictures from Yahoo Finance. That feed is unofficial and can stop working; Tickerbook then uses Finnhub's.
 - To stop completely, disconnect each broker in Tickerbook, then delete the server in Cloudflare.

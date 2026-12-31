@@ -54,11 +54,11 @@ export function visitor(ip) {
 }
 
 export class Vault {
-  constructor(state, env) { this.db = state.storage; this.env = tidy(env); this.news = new Map(); this.line = Promise.resolve(); }
+  constructor(state, env) { this.db = state.storage; this.env = tidy(env); this.news = new Map(); this.coins = new Map(); this.line = Promise.resolve(); }
 
-  // Requests run one at a time, except headlines, which should not wait for a broker.
+  // Requests run one at a time, except headlines and coin prices, which should not wait for a broker.
   fetch(req) {
-    if (new URL(req.url).pathname === '/news') return this.handle(req);
+    if (['/news', '/coins'].includes(new URL(req.url).pathname)) return this.handle(req);
     const run = this.line.then(() => this.handle(req));
     this.line = run.catch(() => {});
     return run;
@@ -71,6 +71,7 @@ export class Vault {
       try { b = JSON.parse(await req.text() || '{}'); } catch { throw new Problem('bad-request'); }
       const path = new URL(req.url).pathname, id = b.broker;
       if (path === '/news') return Response.json({ news: await this.headlines(b.symbol) });
+      if (path === '/coins') return Response.json({ coins: await this.coinPrices(b.codes) });
       if (!this.env.PLAID_CLIENT_ID) throw new Problem('no-plaid-id', 503);
       if (!this.env.PLAID_SECRET) throw new Problem('no-plaid-secret', 503);
       if (path === '/sync') return Response.json(await this.sync());
@@ -126,6 +127,24 @@ export class Vault {
     if (this.news.size > 100) this.news.clear();
     this.news.set(key, { at: Date.now(), list });
     return list;
+  }
+
+  // Live dollar prices for crypto, also from Yahoo. A coin without one is left out, and the app keeps the broker's value.
+  async coinPrices(codes) {
+    if (!Array.isArray(codes) || codes.length > 20 || !codes.every(c => /^[A-Z0-9]{2,10}$/.test(c))) throw new Problem('bad-request');
+    const out = {};
+    await Promise.all([...new Set(codes)].map(async c => {
+      const hit = this.coins.get(c);
+      if (hit && Date.now() - hit.at < 30e3) { out[c] = hit.q; return; }
+      try {
+        const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${c}-USD?range=1d&interval=1d`, { headers: { 'user-agent': 'Tickerbook' }, signal: AbortSignal.timeout(8000) });
+        const m = (await r.json()).chart?.result?.[0]?.meta;
+        if (m?.instrumentType !== 'CRYPTOCURRENCY' || m.currency !== 'USD' || !(m.regularMarketPrice > 0) || Date.now() / 1000 - m.regularMarketTime > 3600) return;
+        const before = m.chartPreviousClose > 0 ? m.chartPreviousClose : m.regularMarketPrice;
+        this.coins.set(c, { at: Date.now(), q: out[c] = { price: m.regularMarketPrice, change: m.regularMarketPrice - before } });
+      } catch (e) { console.error('coin', e?.message); }
+    }));
+    return out;
   }
 
   async connect(id, done) {
@@ -193,53 +212,40 @@ export function tidyNews(raw) {
   }).sort((a, b) => b.datetime - a.datetime);
 }
 
-// Plaid's answer, reduced to what the app shows. Account numbers are dropped. Account names go along only with cash, so the owner can tell what it is.
+// Plaid's answer, reduced to what the app shows. Account names and numbers are dropped.
 // Some brokers file crypto as cash. A dollar is worth a dollar and is called one, so anything else is not cash.
 const COIN = /\b(bitcoin|btc|ethereum|ether|eth|dogecoin|doge|solana|sol|litecoin|ltc|cardano|ada|xrp|shiba inu|avalanche|chainlink|stellar|polkadot|uniswap|usdc|usd coin|tether|crypto\w*)\b/i;
-// One dollar of cash is one unit worth 1. A few hundredths of a unit worth thousands is a coin, whatever it is called.
-function notDollars(h) {
-  const each = h.institution_price > 0 ? h.institution_price : h.quantity > 0 && h.institution_value > 0 ? h.institution_value / h.quantity : 1;
-  const real = h.quantity > 0 && h.institution_value >= 1 ? h.institution_value / h.quantity : each;
-  return Math.abs(each - 1) > 0.02 || Math.abs(real - 1) > 0.02;
-}
 function isCrypto(h, s, a) {
   if (s.type === 'cryptocurrency' || s.subtype === 'cryptocurrency') return true;
-  if (s.type && !['cash', 'other'].includes(s.type)) return false; // a bitcoin fund is still a fund
+  if (s.type !== 'cash' && s.type) return false; // a bitcoin fund is still a fund
   const code = /^CUR:(\w+)$/i.exec(s.ticker_symbol || '')?.[1];
-  return Boolean(h.unofficial_currency_code || s.unofficial_currency_code || (code && code.toUpperCase() !== 'USD') || COIN.test(`${s.name || ''} ${s.ticker_symbol || ''}`) || ((s.type === 'cash' || s.is_cash_equivalent) && notDollars(h))
+  return Boolean(h.unofficial_currency_code || s.unofficial_currency_code || (code && code.toUpperCase() !== 'USD') || COIN.test(`${s.name || ''} ${s.ticker_symbol || ''}`) || (h.institution_price > 0 && Math.abs(h.institution_price - 1) > 0.02)
     || a.subtype === 'crypto exchange' || /crypto/i.test(`${a.name || ''} ${a.official_name || ''}`));
 }
 const NAMES = { BTC: 'Bitcoin', ETH: 'Ethereum', DOGE: 'Dogecoin', SOL: 'Solana', LTC: 'Litecoin' };
+function coinCode(h, s) {
+  const code = (/^CUR:(\w+)$/i.exec(s.ticker_symbol || '')?.[1] || h.unofficial_currency_code || s.unofficial_currency_code || s.ticker_symbol || '').toUpperCase();
+  if (/^[A-Z0-9]{2,10}$/.test(code) && code !== 'USD') return code;
+  return Object.keys(NAMES).find(k => NAMES[k].toLowerCase() === (s.name || '').toLowerCase()) || '';
+}
 function label(h, s, coin) {
   if (!coin) return s.name || s.ticker_symbol || 'Other';
-  const code = (/^CUR:(\w+)$/i.exec(s.ticker_symbol || '')?.[1] || h.unofficial_currency_code || s.unofficial_currency_code || s.ticker_symbol || '').toUpperCase();
-  return NAMES[code] || (s.name && !/dollar/i.test(s.name) ? s.name : /^USD$|^$/.test(code) ? 'Crypto' : code);
-}
-
-// Two amounts can carry the same labels. The larger keeps the plain key, so a correction stays with it.
-function tell(list) {
-  const seen = {};
-  return [...list].sort((a, b) => b.value - a.value).map(c => { const n = seen[c.key] = (seen[c.key] || 0) + 1; return n > 1 ? { ...c, key: `${c.key}#${n}` } : c; });
+  const code = coinCode(h, s);
+  return NAMES[code] || (s.name && !/dollar/i.test(s.name) ? s.name : code || 'Crypto');
 }
 
 export function simplify(r) {
   const accounts = new Map(r.accounts.filter(a => a.type === 'investment').map(a => [a.account_id, a])), sec = new Map(r.securities.map(s => [s.security_id, s]));
-  const by = new Map(), extras = new Map(), money = [];
-  const extra = (kind, name, h, value) => { const k = kind + name, e = extras.get(k); if (e) { e.amount += h.quantity || 0; e.value += value; } else extras.set(k, { kind, name: name.slice(0, 80), amount: h.quantity || 0, value }); };
+  const by = new Map(), extras = new Map();
+  const extra = (kind, name, h, value, code = '') => { const k = kind + name, e = extras.get(k); if (e) { e.amount += h.quantity || 0; e.value += value; } else extras.set(k, { kind, name: name.slice(0, 80), code, amount: h.quantity || 0, value }); };
   let cash = 0, other = 0, foreign = 0, asOf = null;
   for (const h of r.holdings) {
     if (!accounts.has(h.account_id)) continue;
     const s = sec.get(h.security_id) || {}, value = h.institution_value ?? (h.institution_price ?? 0) * h.quantity;
     if (h.iso_currency_code && h.iso_currency_code !== 'USD') { foreign++; continue; }
     if (h.institution_price_as_of && (!asOf || h.institution_price_as_of > asOf)) asOf = h.institution_price_as_of;
-    if (isCrypto(h, s, accounts.get(h.account_id))) { other += value; extra('crypto', label(h, s, true), h, value); continue; }
-    if (s.type === 'cash' || (s.is_cash_equivalent && s.type !== 'etf' && s.type !== 'equity')) {
-      cash += value;
-      const text = v => String(v || '').slice(0, 80), a = accounts.get(h.account_id), i = { name: text(s.name), ticker: text(s.ticker_symbol), type: text(s.type), account: text(a.name), accountType: text(a.subtype), price: h.institution_price ?? null, amount: h.quantity ?? null, available: a.balances?.available ?? null };
-      const key = [i.account, i.accountType, i.ticker || i.name].join('|');
-      money.push({ key, ...i, value });
-      continue;
-    } // money market funds count as cash, but short-term bond ETFs do not
+    if (isCrypto(h, s, accounts.get(h.account_id))) { other += value; extra('crypto', label(h, s, true), h, value, coinCode(h, s)); continue; }
+    if (s.type === 'cash' || (s.is_cash_equivalent && s.type !== 'etf' && s.type !== 'equity')) { cash += value; continue; } // money market funds count as cash, but short-term bond ETFs do not
     const symbol = (s.ticker_symbol || '').toUpperCase().trim().replace(/[-/ ]([A-Z])$/, '.$1');
     // Crypto, options and bonds can share a ticker with an unrelated stock, so they are listed by name and never priced as one.
     if (['derivative', 'fixed income', 'loan'].includes(s.type) || !/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol) || !(h.quantity > 0)) { other += value; extra('other', label(h, s), h, value); continue; }
@@ -248,5 +254,5 @@ export function simplify(r) {
     else by.set(symbol, { symbol, shares: h.quantity, cost, price: h.institution_price ?? null });
   }
   const cents = n => Math.round(n * 100) / 100;
-  return { holdings: [...by.values()], cash: cents(cash), other: cents(other), extras: [...extras.values()].map(e => ({ ...e, amount: Math.abs(e.amount - e.value) < 0.01 ? 0 : e.amount, value: cents(e.value) })), cashItems: tell(money).map(e => ({ ...e, value: cents(e.value) })), foreign, asOf };
+  return { holdings: [...by.values()], cash: cents(cash), other: cents(other), extras: [...extras.values()].map(e => ({ ...e, amount: Math.abs(e.amount - e.value) < 0.01 ? 0 : e.amount, value: cents(e.value) })), foreign, asOf };
 }
