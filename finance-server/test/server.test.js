@@ -99,3 +99,9 @@ test("a stock's page gets stories about that stock", async () => {
   globalThis.fetch = async () => Response.json({ news: [n('1', ['T']), n('2', ['A', 'T']), n('3', ['A', 'B', 'T']), n('far', ['A', 'B', 'C', 'T'])] });
   assert.deepEqual((await call('/news', { symbol: 'T' })).body.news.map(x => x.headline), ['1', '2', '3']);
 });
+test('key names work however a phone capitalizes them, and the exact name wins', async () => {
+  const none = { PASSCODE: undefined, PLAID_CLIENT_ID: undefined, PLAID_SECRET: undefined };
+  assert.equal((await setup(() => [], { ...none, Passcode: PASS + ' ', Plaid_client_id: 'a', 'Plaid secret': 'b' }).call('/sync')).status, 200);
+  assert.equal((await setup(() => [], { Passcode: 'another long passcode' }).call('/sync', {}, { pass: 'another long passcode' })).status, 401);
+  assert.equal((await setup(() => [], { ...none, Pass: PASS }).call('/sync')).body.error, 'no-passcode');
+});

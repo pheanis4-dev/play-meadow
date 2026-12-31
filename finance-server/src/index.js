@@ -15,8 +15,15 @@ async function same(a, b) {
 
 const DONE = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tickerbook</title><style>body{font:18px/1.5 system-ui,sans-serif;margin:18vh auto;max-width:22em;padding:0 20px;color:#14201d}</style><h1>All done here</h1><p>Close this page and go back to Tickerbook. Your holdings will appear there.</p></html>`;
 
-// Pasted keys often carry a stray space or line break.
-const tidy = env => ({ ...env, PASSCODE: (env.PASSCODE || '').trim(), PLAID_CLIENT_ID: (env.PLAID_CLIENT_ID || '').trim(), PLAID_SECRET: (env.PLAID_SECRET || '').trim() });
+// Phones capitalize names and pasted keys carry stray spaces, so `Passcode` counts as PASSCODE and values are trimmed.
+function tidy(env) {
+  const out = { ...env };
+  for (const want of ['PASSCODE', 'PLAID_CLIENT_ID', 'PLAID_SECRET']) {
+    const like = Object.keys(env).filter(k => k.trim().toUpperCase().replace(/[\s-]+/g, '_') === want).sort((a, b) => (b === want) - (a === want));
+    out[want] = like.map(k => (typeof env[k] === 'string' ? env[k].trim() : '')).find(Boolean) || '';
+  }
+  return out;
+}
 
 export default {
   async fetch(req, raw) {
