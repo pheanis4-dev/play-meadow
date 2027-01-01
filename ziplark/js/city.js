@@ -7,7 +7,7 @@ export const mid=i=>(i-(N-1)/2)*P;       // middle of block i
 export const road=i=>(i-N/2)*P;          // centre line of road i, 0 to N
 const PARKS=['1,4','5,1','0,0','4,6'],PLAZA='3,3',DOCKS=['6,5','6,4'];
 // wall styles: 0 brick, 1 pale stone, 2 painted plaster, 3 office concrete, 4 blue glass, 5 bronze glass
-const TINT=[[0xffffff,0xf2d6c4,0xe0c0b4],[0xffffff,0xf4e6cc,0xe6e4e0],[0xffd9a0,0xf7b7a3,0xbfe3d0,0xfff0c9,0xa9d3e6],[0xffffff,0xe9e2d6,0xd3dae0],[0xffffff,0xd6f0ff,0xc8e8dc],[0xffffff,0xffe2c4]];
+const TINT=[[0xd8cfc8,0xb9a89c,0xa8908a,0xcdb8a2],[0xf2eee6,0xe2d6c2,0xd0cdc8],[0xd9c8a8,0xc4a394,0xb4bdb2,0xe0d8c6,0xa9b3b8],[0xf0eee9,0xd9d3c8,0xbfc4c8],[0xffffff,0xd6f0ff,0xc8e8dc],[0xffffff,0xffe2c4]];
 
 export class City{
  constructor(seed=4217){const r=this.r=random(seed),pick=a=>a[r()*a.length|0];this.blocks=[];this.boxes=[];
@@ -15,7 +15,7 @@ export class City{
    const add=(dx,dz,w,d,y0,y1,style,o={})=>{const q={x0:x+dx-w/2,x1:x+dx+w/2,z0:z+dz-d/2,z1:z+dz+d/2,y0,y1,style,tint:o.tint??pick(TINT[style]??[0xffffff]),b,...o};b.boxes.push(q);this.boxes.push(q);return q};
    if(b.kind==='plaza'){add(0,0,7,7,0,1.1,-1,{prop:'fountain'});continue}
    if(b.kind==='park')continue;
-   if(b.kind==='docks'){for(const s of[-1,1])for(const t of[-1,1])add(s*14,t*14.5,25,24,0,9+r()*5,3,{shed:1,tint:pick([0xe58d52,0x5fa6a0,0xd9c27a,0x9fb4c4])});continue}
+   if(b.kind==='docks'){for(const s of[-1,1])for(const t of[-1,1])add(s*14,t*14.5,25,24,0,9+r()*5,3,{shed:1,tint:pick([0x9c6a4c,0x6d8480,0xa89c7c,0x8b979e])});continue}
    const far=Math.hypot(i-3,j-3),c=r();
    if(far<2.3&&c<.62||far<3.2&&c<.28){ // a tower standing on a wide base
     const st=pick([4,4,5,3,1]),h=lerp(118,58,far/3.2)+r()*26,t=pick(TINT[st]),p=10+(r()*3|0)*4;add(0,0,54,54,0,p,pick([1,3,1]),{shops:1});const w=30+r()*10,d=30+r()*10;
