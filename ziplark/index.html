@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Ziplark</title>
+<meta name="claude:search" content="Ziplark, a 3D open-world superhero game for a phone or tablet. The player swings through a sunny seaside city on a grappling line, climbs walls, zips to rooftops, drives sports cars and punches runaway cleaning robots across ten missions, with an on-screen thumb stick and action buttons.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="app.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ziplark"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b4f55">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <symbol id="i-punch" viewBox="0 0 48 48"><path d="M10 20c0-3 2-5 5-5h3v-3c0-2 2-3 4-3s4 1 4 3c0-2 2-2 4-2s4 1 4 3c0-1 1-1 2-1 3 0 4 2 4 4v9c0 8-5 14-14 14H22C15 39 10 34 10 28z"/><path class="cut" d="M18 15v9M26 12v11M34 13v10M10 25h13c3 0 4 2 4 4s-2 3-4 3h-5"/></symbol>
+ <symbol id="i-rope" viewBox="0 0 48 48"><path class="ln" d="M8 41C13 30 22 32 27 22c2-4 3-6 3-9"/><path d="M30 4l6 9h-4v4c0 2 1 3 3 3s3-1 4-3l4 2c-1 4-4 6-8 6-5 0-8-3-8-8v-4h-4z"/></symbol>
+ <symbol id="i-jump" viewBox="0 0 48 48"><path d="M24 5 38 20h-8v9H18v-9h-8z"/><path class="ln" d="M12 37h24M17 43h14"/></symbol>
+ <symbol id="i-dash" viewBox="0 0 48 48"><path d="M22 10l16 14-16 14v-9l-8 7V12l8 7z"/><path class="ln" d="M4 17h7M2 24h9M4 31h7"/></symbol>
+ <symbol id="i-zip" viewBox="0 0 48 48"><path class="ln" d="M24 6v8M24 34v8M6 24h8M34 24h8"/><circle class="ln" cx="24" cy="24" r="12"/><path d="M24 17l7 11H17z"/></symbol>
+ <symbol id="i-gust" viewBox="0 0 48 48"><path d="M24 30C20 18 12 12 3 12c1 5 3 8 6 10-1 0-2 0-3-.4 1 5 4 7 8 8l-2 1c3 4 7 5 12 5s9-1 12-5l-2-1c4-1 7-3 8-8-1 .4-2 .4-3 .4 3-2 5-5 6-10-9 0-17 6-21 18z"/></symbol>
+ <symbol id="i-car" viewBox="0 0 48 48"><path d="M5 29c0-4 2-5 6-6l7-7c2-1 4-2 7-2 5 0 8 3 11 8 5 1 8 2 8 6v4h-4a5 5 0 0 0-10 0H19a5 5 0 0 0-10 0H5z"/><circle cx="14" cy="33" r="3.5"/><circle cx="35" cy="33" r="3.5"/></symbol>
+ <symbol id="i-gas" viewBox="0 0 48 48"><path d="M17 6h16l4 30c0 3-1 5-4 5H19c-3 0-4-2-4-5z"/><path class="cut" d="M20 14h11M19 21h14M19 28h15"/></symbol>
+ <symbol id="i-brake" viewBox="0 0 48 48"><path d="M8 14h32c3 0 4 2 4 4v10c0 3-2 4-4 4H8c-2 0-4-1-4-4V18c0-2 1-4 4-4z"/><path class="cut" d="M12 20v7M20 20v7M28 20v7M36 20v7"/></symbol>
+</defs></svg>
+<canvas id="gl"></canvas><div id="hurt"></div>
+<div id="look"></div>
+
+<div id="hud" hidden>
+ <div class="tl"><img id="face" alt=""><div><div id="hearts" role="img" aria-label="Health"></div><div id="power" aria-label="Gust power"><i></i></div><div id="coins"><svg viewBox="0 0 20 20"><g fill="#ffb325"><circle cx="10" cy="4" r="3.6"/><circle cx="15.7" cy="8" r="3.6"/><circle cx="13.5" cy="15" r="3.6"/><circle cx="6.5" cy="15" r="3.6"/><circle cx="4.3" cy="8" r="3.6"/></g><circle cx="10" cy="10" r="3.4" fill="#e0641a"/></svg><b>0</b></div></div></div>
+ <canvas id="map" width="240" height="240"></canvas>
+ <button id="bPause" class="sm" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+ <div id="goal" role="status"><b></b><span></span></div>
+ <div id="foe" hidden><b></b><div><i></i></div></div>
+ <div id="pin" hidden><i></i><b></b></div><div id="mark" hidden></div>
+ <div id="stick"><i></i></div>
+ <div id="pad"></div>
+ <div id="pops"></div>
+</div>
+
+<section id="menu" hidden><div class="side"><h1>Ziplark</h1><p>Hero of Port Marigold</p><button class="go" id="bPlay">Play</button><button class="alt" id="bCalls">Calls</button><button class="alt" id="bKit">Suits and skills</button><button class="alt" id="bSet">Settings</button></div></section>
+<section id="sheet" class="veil" hidden><div class="card"><header><h2></h2><button id="bClose" class="sm" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="body"></div></div></section>
+<div id="talk" hidden><b></b><p></p></div>
+<div id="load"><h1>Ziplark</h1><div><i id="bar"></i></div><p id="lmsg">Waking up the city…</p></div>
+<script type="module" src="js/main.js"></script>
+</body></html>

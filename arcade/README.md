@@ -1,6 +1,6 @@
 # Snackade
 
-A game portal for a phone, drawn as a dark red vending machine. Twenty-five original touch games, ten of them in 3D (Sky School, Powder Line, Top Corner, Deep Lantern, Booster Back, Ten Down, Snow Shift, Clover Acre, Pocket Putt and Skyline Stack), plus links to Sunrise GT and Play meadow next door. No ads, purchases or tracking.
+A game portal for a phone, drawn as a dark red vending machine. Twenty-five original touch games, ten of them in 3D (Sky School, Powder Line, Top Corner, Deep Lantern, Booster Back, Ten Down, Snow Shift, Clover Acre, Pocket Putt and Skyline Stack), plus links to Sunrise GT, Ziplark and Play meadow next door. No ads, purchases or tracking.
 
 **Install:** open `arcade/` on the app's web address. On an iPhone use Safari, tap Share, then Add to Home Screen. On Android use Chrome, then Add to Home screen. After the first visit it works without internet.
 

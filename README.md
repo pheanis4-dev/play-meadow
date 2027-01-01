@@ -8,6 +8,8 @@ On an iPhone, open the app's web address in Safari, tap Share, then Add to Home 
 
 The `racer` folder is a separate game, [Sunrise GT](racer/README.md), at `racer/` on the same web address.
 
-The `arcade` folder is [Snackade](arcade/README.md), a vending machine of 20 small games, at `arcade/` on the same web address. It links to both of the games above.
+The `arcade` folder is [Snackade](arcade/README.md), a vending machine of 20 small games, at `arcade/` on the same web address. It links to the other games here.
+
+The `ziplark` folder is [Ziplark](ziplark/README.md), a 3D superhero game in an open city, at `ziplark/` on the same web address.
 
 The `finance` folder is [Tickerbook](finance/README.md), a stock market and portfolio tracker, at `finance/` on the same web address. It is a separate app and is not linked from the games.
