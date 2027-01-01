@@ -2,7 +2,7 @@
 {
 const $=id=>document.getElementById(id),{store,games}=Snack;
 // Two other games live beside this folder on the web, so they are left out anywhere else.
-const beside=/\/arcade\/(index\.html)?$/.test(location.pathname),neighbours=beside?[{id:'sunrise-gt',name:'Sunrise GT',kind:'Action',href:'../racer/',words:'racing car 3d drive',big:1}]:[];
+const beside=/\/arcade\/(index\.html)?$/.test(location.pathname),neighbours=beside?[{id:'sunrise-gt',name:'Sunrise GT',kind:'Action',href:'../racer/',words:'racing car 3d drive',big:1},{id:'ziplark',name:'Ziplark',kind:'Action',href:'../ziplark/',words:'superhero hero swing city open world 3d',big:1}]:[];
 $('kids').hidden=!beside;const DEEP=['sky-school','powder-line','top-corner','deep-lantern','ten-down','booster-back','snow-shift','clover-acre','pocket-putt','pudding-pile'],BIG=['sky-school','booster-back','powder-line'];
 const big=g=>g.big||BIG.includes(g.id),deep=g=>g.href||DEEP.includes(g.id),all=[...['sky-school','powder-line'],0,...['top-corner','deep-lantern','ten-down','snow-shift','booster-back','clover-acre','pocket-putt','pudding-pile']].flatMap(i=>i?games.filter(g=>g.id===i):neighbours).concat(games.filter(g=>!deep(g))),kinds=['All','3D','Action','Puzzle','Skill','2 players','Saved'];
 let kind='All',busy=false;
