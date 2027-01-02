@@ -35,7 +35,7 @@ class Fx{constructor(){const n=this.n=quick?80:320;this.p=Array(n);this.k=0;cons
  sound(n){snd.play(n)}
  step(dt){const{position:a,col:c,size:s}=this.g.attributes;for(let i=0;i<this.n;i++){const p=this.p[i];if(!p||(p.t+=dt)>p.life){s.array[i]=0;continue}p.vy-=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;const u=p.t/p.life;a.array.set([p.x,p.y,p.z],i*3);c.array.set([...p.c,p.a*(1-u*u)],i*4);s.array[i]=lerp(p.s0,p.s1,u)}a.needsUpdate=c.needsUpdate=s.needsUpdate=true;for(const m of this.waves)if(m.visible){m.t+=dt*2;if(m.t>1)m.visible=false;const r=m.r*Math.sqrt(m.t);m.scale.set(r,4*(1-m.t)+.2,r);m.material.opacity=1-m.t}}}
 let shake=0;const fx=new Fx,tv=V();
-const toScreen=(x,y,z)=>{tv.set(x,y,z).project(cam);return{x:(tv.x*.5+.5)*innerWidth,y:(-tv.y*.5+.5)*innerHeight,back:tv.z>1}};
+let VW=innerWidth,VH=innerHeight;const toScreen=(x,y,z)=>{tv.set(x,y,z).project(cam);return{x:(tv.x*.5+.5)*VW,y:(-tv.y*.5+.5)*VH,back:tv.z>1}};
 function word(t,x,y,z){const s=toScreen(x,y,z);if(s.back)return;const b=document.createElement('b');b.textContent=t;$('pops').append(b);b.style.transform=`translate(${s.x}px,${s.y}px) translate(-50%,-50%) rotate(${Math.random()*16-8}deg)`;setTimeout(()=>b.remove(),700)}
 
 // ---------------------------------------------------------------- things drawn around the hero
@@ -78,7 +78,7 @@ const held=new Map;$('pad').addEventListener('pointerdown',e=>{const b=e.target.
 const up=e=>{const k=held.get(e.pointerId);if(k){held.delete(e.pointerId);btn(k)?.classList.remove('on');lift[k]?.()}if(e.pointerId===stickId){stickId=null;inp.sx=inp.sy=0;$('stick').firstElementChild.style.transform=''}if(e.pointerId===lookId)lookId=null};for(const n of['pointerup','pointercancel'])addEventListener(n,up);
 let stickId=null,lookId=null,lx,ly;const moveStick=e=>{const r=$('stick').getBoundingClientRect(),R=r.width*.4,x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,d=Math.hypot(x,y),k=Math.min(1,d/R);inp.sx=d<5?0:x/d*k;inp.sy=d<5?0:y/d*k;$('stick').firstElementChild.style.transform=`translate(${inp.sx*R}px,${inp.sy*R}px)`};
 $('stick').addEventListener('pointerdown',e=>{e.preventDefault();stickId=e.pointerId;moveStick(e)});$('look').addEventListener('pointerdown',e=>{if(lookId==null){lookId=e.pointerId;lx=e.clientX;ly=e.clientY}});
-addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e);else if(e.pointerId===lookId){const k=5/Math.max(500,Math.min(innerWidth,innerHeight)*1.5);yaw-=(e.clientX-lx)*k;pitch=clamp(pitch+(e.clientY-ly)*k*.8*(save.flip?-1:1),-.7,1.25);lx=e.clientX;ly=e.clientY;lookT=0}});
+addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e);else if(e.pointerId===lookId){const k=5/Math.max(500,Math.min(VW,VH)*1.5);yaw-=(e.clientX-lx)*k;pitch=clamp(pitch+(e.clientY-ly)*k*.8*(save.flip?-1:1),-.7,1.25);lx=e.clientX;ly=e.clientY;lookT=0}});
 for(const n of['touchstart','touchmove','touchend'])for(const i of['pad','stick','look'])$(i).addEventListener(n,e=>e.preventDefault(),{passive:false});addEventListener('contextmenu',e=>e.preventDefault());addEventListener('gesturestart',e=>e.preventDefault());
 const KEY={Space:'jump',ShiftLeft:'rope',ShiftRight:'rope',KeyJ:'punch',KeyF:'punch',KeyK:'dash',KeyQ:'zip',KeyE:'car',KeyG:'gust'};
 addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey)return;if(e.code==='Escape'||e.code==='KeyP'){mode==='play'?pause():mode==='pause'&&resume();return}if(mode!=='play')return;keys[e.code]=1;const k=KEY[e.code];if(k){if(car&&k==='jump')inp.brake=true;else press[k]()}if(/Arrow|Space/.test(e.code))e.preventDefault()});addEventListener('keyup',e=>{keys[e.code]=0;const k=KEY[e.code];if(k){if(car&&k==='jump')inp.brake=false;lift[k]?.()}});
@@ -128,7 +128,7 @@ const mapC=$('map').getContext('2d');let mapT=0;function map(){const g=mapC,S=24
  g.fillStyle='#8d949a';g.fillRect(-SHORE,-SHORE,SHORE*2,SHORE*2);for(const b of city.blocks){g.fillStyle=b.kind==='park'?'#79b54c':'#e9dfc9';g.fillRect(b.x-32,b.z-32,64,64);g.fillStyle='#c9a77c';for(const o of b.boxes)if(!o.top||!b.boxes[0].shops||o.shops)g.fillRect(o.x0,o.z0,o.x1-o.x0,o.z1-o.z0)}
  const dot=(x,z,c,r)=>{let dx=x-q.x,dz=z-q.z;const d=Math.hypot(dx,dz),m=165;if(d>m){dx*=m/d;dz*=m/d}g.fillStyle=c;g.beginPath();g.arc(q.x+dx,q.z+dz,r/k,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=3/k;g.stroke()};for(const c of sports.cars)if(Math.hypot(c.x-q.x,c.z-q.z)<170)dot(c.x,c.z,'#0f8f8a',6);for(const f of foes.alive)dot(f.p.x,f.p.z,'#e0442c',8);if(goal)dot(goal[0],goal[2],'#ffb52e',11);g.restore();
  g.save();g.translate(S/2,S/2);g.rotate(yaw-(car?car.h:hero.face));g.fillStyle='#08353c';g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.moveTo(0,-17);g.lineTo(12,13);g.lineTo(0,6);g.lineTo(-12,13);g.closePath();g.fill();g.stroke();g.restore()}
-function pins(){const p=$('pin');if(!goal){p.hidden=true}else{const q=car||hero.p,d=Math.hypot(goal[0]-q.x,goal[1]-(q.y||0),goal[2]-q.z);p.hidden=d<6;if(d>=6){let s=toScreen(goal[0],goal[1]+1.5,goal[2]);if(s.back){s.x=innerWidth-s.x;s.y=innerHeight*.75}const X=clamp(s.x,60,innerWidth-60),Y=clamp(s.y,110,innerHeight-150);p.style.transform=`translate(${X}px,${Y}px)`;p.lastElementChild.textContent=Math.round(d)+' m'}}
+function pins(){const p=$('pin');if(!goal){p.hidden=true}else{const q=car||hero.p,d=Math.hypot(goal[0]-q.x,goal[1]-(q.y||0),goal[2]-q.z);p.hidden=d<6;if(d>=6){let s=toScreen(goal[0],goal[1]+1.5,goal[2]);if(s.back){s.x=VW-s.x;s.y=VH*.75}const X=clamp(s.x,60,VW-60),Y=clamp(s.y,110,VH-150);p.style.transform=`translate(${X}px,${Y}px)`;p.lastElementChild.textContent=Math.round(d)+' m'}}
  const m=$('mark');m.hidden=!zipAt;if(zipAt){const s=toScreen(zipAt.x,zipAt.y+.3,zipAt.z);m.style.transform=`translate(${s.x}px,${s.y}px)`}const b=foes.alive.find(f=>f.kind==='boss'||f.kind==='van');show('foe',!!b);if(b){$('foe').firstElementChild.textContent=b.kind==='boss'?'Baron Rattle':'Bucket van';$('foe').querySelector('i').style.transform=`scaleX(${b.hp/b.max})`}}
 
 // ---------------------------------------------------------------- menus
@@ -149,7 +149,9 @@ document.addEventListener('click',e=>{if(e.target.closest('button')){snd.start()
 
 // ---------------------------------------------------------------- picture size, lowered on its own if the device struggles
 const Q={max:quick?.6:Math.min(devicePixelRatio||1,2),t:0,n:0,bad:0,shadow(v){if(sun.castShadow!==v&&!quick){sun.castShadow=v}}};Q.r=save.sharp==='low'?.75:Q.max;if(save.sharp==='low')Q.shadow(false);
-function size(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(Q.r);renderer.setSize(w,h,false);lens.size(w*Q.r|0,h*Q.r|0);cam.aspect=w/h;fx.m.uniforms.h.value=h*Q.r}addEventListener('resize',size);
+// Opened from the iPhone home screen, the page is told it is shorter than the screen, which left an empty strip at the bottom
+function size(){const P=innerHeight>innerWidth,sw=P?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height),sh=screen.width+screen.height-sw,tall=navigator.standalone===true&&Math.abs(sw-innerWidth)<2&&sh>innerHeight&&sh-innerHeight<100;for(const e of[document.documentElement,document.body]){e.style.bottom=tall?'auto':'';e.style.height=tall?sh+'px':''}
+ const w=VW=innerWidth,h=VH=tall?sh:innerHeight;renderer.setPixelRatio(Q.r);renderer.setSize(w,h,false);lens.size(w*Q.r|0,h*Q.r|0);cam.aspect=w/h;fx.m.uniforms.h.value=h*Q.r}addEventListener('resize',size);
 function watch(dt){if(save.sharp!=='auto'||quick||mode!=='play')return;Q.t+=dt;if(++Q.n<75)return;const f=Q.n/Q.t;Q.t=Q.n=0;if(f<42){if(++Q.bad>1){Q.bad=0;if(Q.r>1.3){Q.r=1.25;size()}else if(lens.on){lens.on=false}else if(Q.r>.8){Q.r=Math.max(.75,Q.r*.8);size()}else if(sun.castShadow){Q.shadow(false)}else if(Q.r>.55){Q.r=.55;size()}}}else Q.bad=0}
 
 // ---------------------------------------------------------------- each moment
@@ -184,7 +186,7 @@ function animate(dt){const h=hero,sp=h.speed,b=body;if(atk&&(atk.t+=dt)>.34)atk=
  beam.visible=!!goal&&!run&&mode==='play';if(beam.visible)beam.position.set(goal[0],0,goal[2]);beam.material.uniforms.t.value=time;world.waves.offset.set(time*.011,time*.017);
  // flowers turn and bob
  const pts=blooms.pts,m=blooms.m??=new T3.Matrix4;for(let i=0;i<pts.length;i++){const q=pts[i],gone=save.got.includes(i)?0:1.5;m.makeRotationY(time*2+i).scale(vA.set(gone,gone,gone)).setPosition(q[0],q[1]+Math.sin(time*2+i)*.15,q[2]);blooms.setMatrixAt(i,m)}blooms.instanceMatrix.needsUpdate=true}
-function camera(dt){const t=car||hero.p,tall=innerHeight>innerWidth,k=(a)=>1-Math.exp(-dt*a);
+function camera(dt){const t=car||hero.p,tall=VH>VW,k=(a)=>1-Math.exp(-dt*a);
  if(mode==='menu'){const[x,y,z]=stage.at;cam.fov=tall?50:38;cam.updateProjectionMatrix();vA.set(Math.sin(.5),0,Math.cos(.5));cam.position.set(x+vA.x*4.6+Math.sin(time*.2)*.3,y+1.25,z+vA.z*4.6-.6);vB.set(x-(tall?0:1.35),y+(tall?.45:1.1),z+(tall?0:.74));cam.lookAt(vB);camInit=false;return}
  const sp=car?Math.abs(car.v):hero.speed,head=car?car.h+(car.v<-1?Math.PI:0):sp>3?Math.atan2(hero.v.x,hero.v.z):hero.face,[sx,sy]=stick();
  if(lookT>(car?.8:1.3)){const d=turn(head-yaw);let r=car?3.4:hero.mode==='wall'?1.2:hero.mode==='ground'?(sy>.5?0:1.1*Math.abs(sx)+.25*(sp>5)):sp>6?1.7:0;if(Math.abs(d)>2.5&&!car)r*=.2;yaw+=d*k(r);const pw=car?.2:hero.mode==='wall'?-.25:hero.mode==='ground'?.2:clamp(.16-hero.v.y*.006,-.05,.42);pitch+=(pw-pitch)*k(1.2)}
